@@ -265,7 +265,18 @@ async function mulaiMain() {
   const nodeku = ruang.child(uid), status = db.ref("profil/" + uid + "/main");
   nodeku.onDisconnect().remove(); status.onDisconnect().remove(); logChat.child(uid).onDisconnect().remove();
   status.set(NAMA_GAME);
-
+  
+  // GRAFIK
+  const grafik = JSON.parse(localStorage.getItem("grafik") || "{}");
+  if (grafik.tajam) { mesinGame.setPixelRatio(Math.min(devicePixelRatio, 2)); ukur(); }
+  if (grafik.bayang) {
+    mesinGame.shadowMap.enabled = true;
+    const m = new THREE.DirectionalLight(0xffffff, .35);
+    m.position.set(20, 40, 20); m.castShadow = true;
+    Object.assign(m.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45 });
+    m.shadow.mapSize.set(1024, 1024); dunia.add(m);
+    dunia.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  }
   // LOOP
   (function jalan(t = performance.now()) {
     frame = requestAnimationFrame(jalan);
