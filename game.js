@@ -265,7 +265,6 @@ async function mulaiMain() {
   const nodeku = ruang.child(uid), status = db.ref("profil/" + uid + "/main");
   nodeku.onDisconnect().remove(); status.onDisconnect().remove(); logChat.child(uid).onDisconnect().remove();
   status.set(NAMA_GAME);
-  
   // GRAFIK
   const grafik = JSON.parse(localStorage.getItem("grafik") || "{}");
   if (grafik.tajam) { mesinGame.setPixelRatio(Math.min(devicePixelRatio, 2)); ukur(); }
