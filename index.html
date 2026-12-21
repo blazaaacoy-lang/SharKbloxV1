@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SharKblox</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;font-family:Rubik,sans-serif}
+body{background:#08141d;color:#eef6f8;padding:0 16px 90px;max-width:520px;margin:auto}
+header{display:flex;align-items:center;gap:12px;padding:14px 0}
+header b{font-size:26px;font-weight:800;flex:1}
+button,input{font-size:16px;border:0;border-radius:10px;padding:12px;color:#eef6f8;background:#1b3345}
+input{width:100%;margin:5px 0}
+button{font-weight:600}
+.utama{background:#00b8a9;color:#06211f}
+.lebar{width:100%;margin:5px 0}
+.sembunyi{display:none!important}
+#pesan{color:#ffcc66;text-align:center;position:fixed;left:0;right:0;bottom:74px;z-index:9;pointer-events:none}
+.baris{display:flex;gap:12px;overflow-x:auto;padding:10px 0}
+.orang{width:76px;flex:none;text-align:center;font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bulat{width:72px;height:72px;border-radius:50%;background:#1b3345;display:grid;place-items:center;font-size:28px;font-weight:800;margin:0 auto 6px;position:relative}
+.online::after{content:"";position:absolute;right:2px;bottom:2px;width:16px;height:16px;border-radius:50%;background:#35d07f;border:3px solid #08141d}
+.kosong{background:#122433;border-radius:14px;padding:28px 16px;text-align:center;color:#9bb3c0;margin:10px 0}
+.angka{background:#ff6b57;border-radius:20px;padding:1px 8px;font-size:13px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0d1d29}
+nav button{flex:1;background:none;font-size:12px;color:#7f97a5}
+nav button.aktif{color:#00b8a9}
+#laci{position:fixed;inset:0;background:#0008;z-index:5}
+#laci div{width:82%;max-width:340px;height:100%;background:#0d1d29;padding:20px;overflow:auto}
+#lembar{position:fixed;inset:0;background:#08141d;z-index:6;overflow:auto;padding:16px}
+</style>
+</head>
+<body>
+<div id="pesan">Memuat...</div>
+
+<div id="auth" class="sembunyi">
+  <header><b>🦈 SharKblox</b></header>
+  <input id="nama" placeholder="Nama pengguna (tidak bisa diganti)" autocapitalize="none" maxlength="20">
+  <input id="sandi" type="password" placeholder="Password (min. 6)">
+  <div id="khususDaftar" class="sembunyi">
+    <input id="tampil" placeholder="Nama tampilan" maxlength="20">
+    <input id="email" type="email" placeholder="Email (opsional)">
+  </div>
+  <button id="masuk" class="utama lebar">Masuk</button>
+  <button id="ganti" class="lebar">Belum punya akun? Daftar</button>
+</div>
+
+<div id="app" class="sembunyi">
+  <header><button id="menu">☰</button><b id="judul">SharKblox</b><button id="cari">🔍</button></header>
+
+  <section id="beranda">
+    <h2 id="saya"></h2>
+    <h3 id="jumlah" style="margin-top:18px">Teman (0)</h3>
+    <div class="baris" id="teman"></div>
+    <h3>Direkomendasikan untukmu</h3>
+    <div class="kosong">Belum ada game</div>
+  </section>
+  <section id="teratas" class="sembunyi"><div class="kosong">Belum ada game untuk diperingkat</div></section>
+  <section id="avatar" class="sembunyi"><div class="kosong">Editor avatar menyusul</div></section>
+  <section id="chat" class="sembunyi"><div class="kosong">Chat menyusul</div></section>
+
+  <nav>
+    <button data-hal="beranda" class="aktif">🏠<br>Beranda</button>
+    <button data-hal="teratas">📊<br>Teratas</button>
+    <button data-hal="avatar">🧍<br>Avatar</button>
+    <button data-hal="chat">💬<br>Chat</button>
+  </nav>
+</div>
+
+<div id="laci" class="sembunyi"><div>
+  <button id="profilku" class="lebar"></button>
+  <p style="padding:12px 0">⬡ 0 Roxut</p>
+  <button id="menuTeman" class="lebar">👥 Teman</button>
+  <button id="keluar" class="lebar">Log out</button>
+</div></div>
+
+<div id="lembar" class="sembunyi"><button id="tutup">✕</button><div id="isi"></div></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
