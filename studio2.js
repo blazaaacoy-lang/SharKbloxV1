@@ -327,6 +327,7 @@ async function bukaStudio(id) {
   kv.onpointerup = kv.onpointercancel = e => {
     if (tarik) tarik = null;
     else lepasAsli(e);
+      };
       // WORKSPACE, PENGATURAN, TUTORIAL
   let multi = false, dipindah = [], setelan = { void: false, langit: "#8fd3ff" };
   document.head.insertAdjacentHTML("beforeend", "<style>#pesan{z-index:60}</style>");
@@ -457,7 +458,7 @@ async function bukaStudio(id) {
     }
     if (berubah) segar();
   })();
-  };
+    
   // LOOP
   (function putar(t = performance.now()) {
     frame = requestAnimationFrame(putar);
