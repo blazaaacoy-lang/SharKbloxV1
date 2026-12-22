@@ -183,7 +183,7 @@ async function mulaiMain() {
   kv.onpointerup = kv.onpointercancel = () => xGeser = null;
   const diBalok = (x, z, [bx, bz]) => Math.abs(x - bx) < 3 && Math.abs(z - bz) < 3;
   const lantai = () => Math.max(0, ...balok.filter(b => diBalok(p.x, p.z, b) && p.y >= b[2] - .6).map(b => b[2]));
-  const boleh = (x, z) => Math.hypot(x, z) < 39 && !balok.some(b => diBalok(x, z, b) && p.y < b[2] - .6);
+    const boleh = (x, z) => window.tembus || (Math.hypot(x, z) < 39 && !balok.some(b => diBalok(x, z, b) && p.y < b[2] - .6));
   tLompat.onpointerdown = () => { if (hp && p.y <= lantai() + .05) { vy = 17; emote = 0; } };
 
   // PANEL
