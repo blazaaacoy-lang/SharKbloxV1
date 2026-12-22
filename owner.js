@@ -180,9 +180,71 @@ function pasangMenuGame({ logo, panel, ruangGame, keluar, reset }) {
               panel.replaceChildren(...isi)
             ));
 
-            panel.replaceChildren(...perintah);
-          })
+function keluarPaksa() {
+  if (typeof globalThis.__keluarGameAktif === "function") {
+    globalThis.__keluarGameAktif();
+    return;
+  }
+}
+
+function pasangMenuGame({ logo, panel, ruangGame, keluar, reset }) {
+  const tutup = () => panel.classList.add("sembunyi");
+
+  const keluarAman = () => {
+    if (globalThis.__keluarGameAktif === keluarAman) {
+      globalThis.__keluarGameAktif = null;
+    }
+    keluar();
+  };
+
+  globalThis.__keluarGameAktif = keluarAman;
+
+  logo.onclick = async () => {
+    if (!panel.classList.contains("sembunyi")) {
+      tutup();
+      return;
+    }
+
+    panel.classList.remove("sembunyi");
+    panel.replaceChildren(el("p", "Memuat pemain..."));
+
+    try {
+      const data = (await ruangGame.get()).val() || {};
+      const pemain = Object.entries(data).filter(([id]) => id !== uid);
+      const isi = [
+        el("h3", "👥 Pemain dalam server"),
+        el("p", `Jumlah pemain: ${Object.keys(data).length}`)
+      ];
+
+      for (const [id, d] of pemain) {
+        isi.push(
+          el("p", "👤 " + (d.n || "Pemain")),
+          el("button", "🚩 Laporkan", "lebar", () =>
+            lembarLapor({ jenis: "user", id, label: d.n || "Pemain" })
+          )
         );
+      }
+
+      if (akuOwner()) {
+        isi.push(el("button", "👑 Perintah Owner", "utama lebar", () => {
+          const perintah = [el("h3", "👑 Perintah Owner")];
+
+          for (const [id, d] of pemain) {
+            perintah.push(
+              el("p", "👤 " + (d.n || "Pemain")),
+              el("button", "Kick pemain", "lebar", () =>
+                db.ref("perintah/" + id)
+                  .set({ a: "kick", w: Date.now() })
+                  .catch(salah)
+              )
+            );
+          }
+
+          perintah.push(el("button", "⬅ Kembali", "lebar", () =>
+            panel.replaceChildren(...isi)
+          ));
+          panel.replaceChildren(...perintah);
+        }));
       }
 
       if (typeof reset === "function") {
@@ -194,7 +256,7 @@ function pasangMenuGame({ logo, panel, ruangGame, keluar, reset }) {
 
       isi.push(
         el("button", "▶ Lanjut / Resume", "utama lebar", tutup),
-        el("button", "🚪 Keluar server", "lebar", keluar)
+        el("button", "🚪 Keluar server", "lebar", keluarAman)
       );
 
       panel.replaceChildren(...isi);
@@ -206,9 +268,6 @@ function pasangMenuGame({ logo, panel, ruangGame, keluar, reset }) {
     }
   };
 }
-
-}).observe(document.body, { childList: true });
-
 // MENU DAN MULAI
 $("keluar").before(el("button", "🚩 Lapor pengguna", "lebar", () =>
   cariPemain("🚩 Lapor pengguna", (id, n) => lembarLapor({ jenis: "user", id, label: "@" + n }))));
