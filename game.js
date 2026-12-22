@@ -144,7 +144,7 @@ async function mulaiMain() {
   }
 
   // PEMAIN SAYA
-  const aku = rig(saya.avatar), p = aku.g.position, spawn = [Math.random() * 6 - 3, Math.random() * 6 - 3];
+  const aku = rig(saya.avatar), p = aku.g.position, spawn = [0, 0];
   dunia.add(aku.g); p.set(spawn[0], 0, spawn[1]);
   let hp = 100, emote = 0, jx = 0, jy = 0, vy = 0, yaw = 0, xGeser = null, kirim = 0, lalu = performance.now(), frame, buka_ = "";
   const darah = v => { hp = v; isiDarah.style.width = v + "%"; };
@@ -211,14 +211,10 @@ pasangMenuGame({
   ruangGame: ruang,
   keluar,
   reset: () => {
-    if (!hp) return;
-    darah(0);
-    emote = 0;
-    setTimeout(() => {
-      p.set(spawn[0], 0, spawn[1]);
-      vy = 0;
-      darah(100);
-    }, 3000);
+  darah(100);
+  emote = 0;
+  p.set(spawn[0], 0, spawn[1]);
+  vy = 0;
   }
 });
   
