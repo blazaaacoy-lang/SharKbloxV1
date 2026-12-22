@@ -192,6 +192,12 @@ function pasangMenuGame({ logo, panel, ruangGame, keluar, reset }) {
 
   const keluarAman = () => {
     if (globalThis.__keluarGameAktif === keluarAman) {
+
+function pasangMenuGame({ logo, panel, ruangGame, keluar, reset }) {
+  const tutup = () => panel.classList.add("sembunyi");
+
+  const keluarAman = () => {
+    if (globalThis.__keluarGameAktif === keluarAman) {
       globalThis.__keluarGameAktif = null;
     }
     keluar();
@@ -220,7 +226,11 @@ function pasangMenuGame({ logo, panel, ruangGame, keluar, reset }) {
         isi.push(
           el("p", "👤 " + (d.n || "Pemain")),
           el("button", "🚩 Laporkan", "lebar", () =>
-            lembarLapor({ jenis: "user", id, label: d.n || "Pemain" })
+            lembarLapor({
+              jenis: "user",
+              id,
+              label: d.n || "Pemain"
+            })
           )
         );
       }
