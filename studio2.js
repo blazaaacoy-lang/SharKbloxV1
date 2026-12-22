@@ -600,8 +600,6 @@ const respawn = () => {
 
 respawn();
 dunia.add(aku.g);
-  let jx = 0, jy = 0, vy = 0, yaw = 0, xGeser = null, pusat = null, miring = false, kirim = 0, lalu = performance.now(), frame;
-
   const ukur = () => {
     miring = innerHeight > innerWidth;
     const w = miring ? innerHeight : innerWidth, h = miring ? innerWidth : innerHeight;
