@@ -204,18 +204,24 @@ async function mulaiMain() {
     return r;
   };
   const lain = {};
-  bLogo.onclick = () => bukaPanel("menu",
-    el("h3", `Pemain ${Object.keys(lain).length + 1}/${MAKS}`),
-    baris(saya.display + " (kamu)", saya.avatar),
-    ...Object.entries(lain).map(([id, k]) => baris(k.d.n, k.d.a, id)),
-    el("button", "🔄 Reset karakter", "lebar", () => {
-      tutup();
-      if (!hp) return;
-      darah(0); emote = 0;
-      setTimeout(() => { p.set(spawn[0], 0, spawn[1]); vy = 0; darah(100); }, 3000);
-    }),
-    el("button", "▶ Lanjut", "utama lebar", tutup),
-    el("button", "🚪 Keluar", "lebar", () => keluar()));
+  
+pasangMenuGame({
+  logo: bLogo,
+  panel,
+  ruangGame: ruang,
+  keluar,
+  reset: () => {
+    if (!hp) return;
+    darah(0);
+    emote = 0;
+    setTimeout(() => {
+      p.set(spawn[0], 0, spawn[1]);
+      vy = 0;
+      darah(100);
+    }, 3000);
+  }
+});
+  
 
   // CHAT SERVER
   let semua = [], lihat = null;
