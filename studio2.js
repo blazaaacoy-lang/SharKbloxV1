@@ -583,9 +583,23 @@ document.body.append(akar);
   const kena = (x, z, d) => Math.abs(x - d.x) < d.sx / 2 + .7 && Math.abs(z - d.z) < d.sz / 2 + .7;
   const lantai = (x, z, y) => Math.max(0, ...parts.filter(d => d.cc && kena(x, z, d) && y >= atasY(d) - .8).map(atasY));
   const boleh = (x, z, y) => !parts.some(d => d.cc && kena(x, z, d) && y < atasY(d) - .8 && y + 4.8 > d.y - d.sy / 2);
-  const aku = rig(saya.avatar), pos_ = aku.g.position, sp = parts.find(d => d.b === "spawn");
-  const respawn = () => pos_.set(sp ? sp.x : 0, sp ? atasY(sp) : 0, sp ? sp.z : 0);
-  respawn(); dunia.add(aku.g);
+  const aku = rig(saya.avatar);
+const pos_ = aku.g.position;
+const sp = parts.find(d => d.b === "spawn");
+
+let jx = 0, jy = 0, vy = 0, yaw = 0, xGeser = null, pusat = null, miring = false, kirim = 0, lalu = performance.now(), frame;
+
+const respawn = () => {
+  pos_.set(
+    sp ? sp.x : 0,
+    sp ? atasY(sp) : 0,
+    sp ? sp.z : 0
+  );
+  vy = 0;
+};
+
+respawn();
+dunia.add(aku.g);
   let jx = 0, jy = 0, vy = 0, yaw = 0, xGeser = null, pusat = null, miring = false, kirim = 0, lalu = performance.now(), frame;
 
   const ukur = () => {
@@ -639,7 +653,8 @@ pasangMenuGame({
   logo: bLogo,
   panel,
   ruangGame: ruangP,
-  keluar: keluarGame
+  keluar: keluarGame,
+  reset: respawn
 });
 
 
@@ -670,9 +685,5 @@ pasangMenuGame({
         r: +aku.g.rotation.y.toFixed(2), n: saya.display || nama, a: saya.avatar || null }).catch(salah);
     }
   })();
-  tKeluar.onclick = () => {
-    cancelAnimationFrame(frame); removeEventListener("resize", ukur); ruangP.off("value", dengar);
-    nodeku.onDisconnect().cancel(); nodeku.remove(); mesinP.dispose(); mesinP.forceContextLoss(); akar.remove();
-  };
 }
 auth.onAuthStateChanged(u => { if (u) db.ref("peta").on("value", s => gambarGame(s.val() || {}), salah); });
