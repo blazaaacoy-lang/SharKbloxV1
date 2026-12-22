@@ -222,6 +222,81 @@ async function bukaStudio(id) {
     sentuh = null;
   };
 
+    // PANAH GESER / UKURAN
+  [...pad.children].slice(2).forEach(b => b.remove()); // buang tombol X Y Z
+  const panah = new THREE.Group(); dunia.add(panah);
+  const ARAH = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+  const atasSumbu = new THREE.Vector3(0, 1, 0);
+  for (const [s, warna] of [["x", "#ff3b30"], ["y", "#34c759"], ["z", "#0a84ff"]]) {
+    const g = new THREE.Group();
+    const bahan = new THREE.MeshBasicMaterial({ color: warna, depthTest: false });
+    const bagian = (geo, y, mat) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.y = y; m.renderOrder = 10; m.userData.sumbu = s; g.add(m);
+    };
+    bagian(new THREE.CylinderGeometry(.18, .18, 2.6, 8), 1.3, bahan);
+    bagian(new THREE.ConeGeometry(.65, 1.4, 12), 3.3, bahan);
+    bagian(new THREE.CylinderGeometry(.9, .9, 4.4, 8), 2.2, new THREE.MeshBasicMaterial({ visible: false })); // area sentuh
+    g.quaternion.setFromUnitVectors(atasSumbu, ARAH[s]); g.userData.sumbu = s;
+    panah.add(g);
+  }
+
+  // PANAH IKUT PART
+  (function ikut() {
+    if (!akar.isConnected) return;
+    requestAnimationFrame(ikut);
+    const m = [...pilih][0];
+    panah.visible = !!m && !main;
+    if (!panah.visible) return;
+    const skala = Math.max(.6, kam.position.distanceTo(m.position) / 30);
+    panah.position.copy(m.position); panah.scale.setScalar(skala);
+    panah.children.forEach(g => {
+      const s = g.userData.sumbu;
+      g.position.copy(ARAH[s]).multiplyScalar(m.userData["s" + s] / 2 / skala);
+    });
+  })();
+
+  // TARIK PANAH
+  let tarik = null;
+  const keLayar = v => {
+    const q = v.clone().project(kam);
+    return [(q.x + 1) / 2 * kv.clientWidth, (1 - q.y) / 2 * kv.clientHeight];
+  };
+  const turunAsli = kv.onpointerdown, geserAsli = kv.onpointermove, lepasAsli = kv.onpointerup;
+  kv.onpointerdown = e => {
+    if (!main && pilih.size) {
+      const [x, y] = pos(e), sinar = new THREE.Raycaster();
+      sinar.setFromCamera(new THREE.Vector2(x / kv.clientWidth * 2 - 1, 1 - y / kv.clientHeight * 2), kam);
+      const kenaPanah = sinar.intersectObjects(panah.children, true)[0];
+      if (kenaPanah) {
+        const s = kenaPanah.object.userData.sumbu, tengah = [...pilih][0].position;
+        const a = keLayar(tengah), b = keLayar(tengah.clone().add(ARAH[s]));
+        tarik = { s, x, y, vx: b[0] - a[0], vy: b[1] - a[1], awal: [...pilih].map(m => [m.userData, { ...m.userData }]) };
+        kv.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    turunAsli(e);
+  };
+  kv.onpointermove = e => {
+    if (!tarik) return geserAsli(e);
+    const [x, y] = pos(e), { s, vx, vy } = tarik, dx = x - tarik.x, dy = y - tarik.y;
+    const jarak = (dx * vx + dy * vy) / Math.max(25, vx * vx + vy * vy);
+    const q = Math.round(jarak / langkah) * langkah;
+    for (const [d, lama] of tarik.awal) {
+      if (mode === 0) d[s] = lama[s] + q;
+      else if (mode === 1) {
+        const baru = Math.max(.5, Math.min(60, lama["s" + s] + q));
+        d["s" + s] = baru;
+        d[s] = lama[s] + (baru - lama["s" + s]) / 2; // sisi seberang tetap diam
+      } else d["r" + s] = lama["r" + s] + Math.round((dx - dy) / 25) * Math.PI / 12;
+    }
+    segar();
+  };
+  kv.onpointerup = kv.onpointercancel = e => {
+    if (tarik) tarik = null;
+    else lepasAsli(e);
+  };
   // LOOP
   (function putar(t = performance.now()) {
     frame = requestAnimationFrame(putar);
