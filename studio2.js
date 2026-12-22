@@ -9,6 +9,37 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 #out{position:absolute;right:10px;top:60px;width:42%;max-height:40%;overflow:auto;background:#000c;font:12px monospace;padding:8px;border-radius:8px}
 </style>`);
 
+document.head.insertAdjacentHTML("beforeend", `<style>
+#bengkel #bLogo,#bengkel #bChat,#bengkel #emo,#bengkel #lompat {
+  position:absolute;
+  z-index:30;
+  background:#102638dd;
+  color:white;
+  border-radius:16px;
+}
+#bengkel #bLogo {left:10px;top:10px;width:58px;height:58px}
+#bengkel #bChat {left:76px;top:10px;width:58px;height:58px}
+#bengkel #stik {left:30px;bottom:25px}
+#bengkel #lompat {right:25px;bottom:25px;width:75px;height:75px;border-radius:50%}
+#bengkel #emo {right:35px;bottom:115px;width:60px;height:60px}
+#bengkel #darah {
+  position:absolute;right:15px;top:18px;
+  width:160px;height:16px;
+  background:#555;border-radius:10px;overflow:hidden;
+}
+#bengkel #darah i {
+  display:block;width:100%;height:100%;background:#35d07f;
+}
+#bengkel #panel {
+  position:absolute;left:10px;top:80px;
+  width:min(330px,75%);max-height:75%;
+  overflow:auto;background:#102638ee;
+  padding:12px;border-radius:15px;z-index:40;
+}
+#bengkel #panel button {display:block;width:100%;margin:5px 0;padding:10px}
+</style>`);
+
+
 // PULAU HIU: PEMBUAT
 document.querySelectorAll(".sampul").forEach(s => s.parentElement.append(el("small", "oleh Owner")));
 
@@ -519,10 +550,33 @@ async function mainkan(id, p) {
     const m = new THREE.Mesh(geoPart(d.b), new THREE.MeshLambertMaterial({ color: d.w }));
     m.position.set(d.x, d.y, d.z); m.scale.set(d.sx, d.sy, d.sz); m.rotation.set(d.rx, d.ry, d.rz); dunia.add(m);
   }
-  const stik = el("div"); stik.id = "stik"; stik.append(el("i"));
-  const tLompat = el("button", "⬆"); tLompat.id = "lompat";
-  const tKeluar = el("button", "✕"); tKeluar.style.cssText = "left:10px;top:10px";
-  akar.append(kv, stik, tLompat, tKeluar); document.body.append(akar);
+
+const stik = el("div");
+stik.id = "stik";
+stik.append(el("i"));
+
+const tLompat = el("button", "⬆");
+tLompat.id = "lompat";
+
+const bLogo = el("button", "🦈");
+bLogo.id = "bLogo";
+
+const bChat = el("button", "💬");
+bChat.id = "bChat";
+
+const tEmo = el("button", "😄");
+tEmo.id = "emo";
+
+const panel = el("div", "", "sembunyi");
+panel.id = "panel";
+
+const darah = el("div");
+darah.id = "darah";
+darah.innerHTML = "<i></i>";
+
+akar.append(kv, stik, tLompat, bLogo, bChat, tEmo, panel, darah);
+document.body.append(akar);
+
 
   const atasY = d => d.y + d.sy / 2;
   const kena = (x, z, d) => Math.abs(x - d.x) < d.sx / 2 + .7 && Math.abs(z - d.z) < d.sz / 2 + .7;
