@@ -558,7 +558,8 @@ stik.append(el("i"));
 const tLompat = el("button", "⬆");
 tLompat.id = "lompat";
 
-const bLogo = el("button", "🦈");
+const bLogo = el("button");
+bLogo.innerHTML = '<img src="logo.png" style="width:100%;height:100%;object-fit:contain;border-radius:14px">';
 bLogo.id = "bLogo";
 
 const bChat = el("button", "💬");
@@ -622,6 +623,24 @@ document.body.append(akar);
     }
   }, salah);
   const nodeku = ruangP.child(uid); nodeku.onDisconnect().remove();
+  // MENU TOMBOL LOGO
+bLogo.onclick = () => {
+  const buka = panel.classList.contains("sembunyi");
+  panel.classList.toggle("sembunyi");
+
+  if (buka) panel.replaceChildren();
+};
+
+// TUTUP MENU SAAT KLIK DI LUAR PANEL
+akar.addEventListener("click", e => {
+  if (
+    !panel.classList.contains("sembunyi") &&
+    !panel.contains(e.target) &&
+    e.target !== bLogo
+  ) {
+    panel.classList.add("sembunyi");
+  }
+});
 
   (function jalan(t = performance.now()) {
     frame = requestAnimationFrame(jalan);
