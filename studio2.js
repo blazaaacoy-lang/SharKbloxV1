@@ -583,7 +583,7 @@ document.body.append(akar);
   const atasY = d => d.y + d.sy / 2;
   const kena = (x, z, d) => Math.abs(x - d.x) < d.sx / 2 + .7 && Math.abs(z - d.z) < d.sz / 2 + .7;
   const lantai = (x, z, y) => Math.max(0, ...parts.filter(d => d.cc && kena(x, z, d) && y >= atasY(d) - .8).map(atasY));
-  const boleh = (x, z, y) => !parts.some(d => d.cc && kena(x, z, d) && y < atasY(d) - .8 && y + 4.8 > d.y - d.sy / 2);
+  const boleh = (x, z, y) => window.tembus || !parts.some(d => d.cc && kena(x, z, d) && y < atasY(d) - .8 && y + 4.8 > d.y - d.sy / 2);
   const aku = rig(saya.avatar);
 const pos_ = aku.g.position;
 const sp = parts.find(d => d.b === "spawn");
