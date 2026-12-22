@@ -100,37 +100,113 @@ gerak = (k, t, d) => {
     }
   } else if (terbang) p.y = tinggiTerbang;
 };
+
 function keluarPaksa() {
-  if (!$("arena")) return;
-  $("bLogo").click();
-  const b = [...$("panel").querySelectorAll("button")].find(x => x.textContent.includes("Keluar"));
-  if (b) b.click();
+  if (typeof globalThis.__keluarGameAktif === "function") {
+    globalThis.__keluarGameAktif();
+    return;
+  }
+  if ($("arena")) {
+    const b = [...$("panel").querySelectorAll("button")]
+      .find(x => x.textContent.includes("Keluar"));
+    if (b) b.click();
+  }
 }
+
 async function menuArena() {
   const panel = $("panel"), isi = (await ruang.get()).val() || {};
   const lain = Object.entries(isi).filter(([id]) => id !== uid);
   if (!akuOwner()) return;
-  const kirim = (id, a) => db.ref("perintah/" + id).set({ a, w: Date.now() }).catch(salah);
-  panel.replaceChildren(el("h3", "👑 Perintah"),
-    el("button", "🕊 Fly on/off", "lebar", () => terbang = !terbang),
-    el("button", "▲ Naik", "", () => tinggiTerbang += 4), el("button", "▼ Turun", "", () => tinggiTerbang = Math.max(2, tinggiTerbang - 4)),
-    el("button", "🌫 Kabut on/off", "lebar", () => db.ref("efek/kabut").set(!kabut).catch(salah)),
-    ...lain.flatMap(([id, d]) => [el("p", d.n), el("button", "Kick", "", () => kirim(id, "kick")), el("button", "Fling", "", () => kirim(id, "fling"))]));
+  
+  
+function pasangMenuGame({ logo, panel, ruangGame, keluar, reset }) {
+  globalThis.__keluarGameAktif = keluar;
+
+  const tutup = () => panel.classList.add("sembunyi");
+
+  logo.onclick = async () => {
+    if (!panel.classList.contains("sembunyi")) {
+      tutup();
+      return;
+    }
+
+    panel.classList.remove("sembunyi");
+    panel.replaceChildren(el("p", "Memuat pemain..."));
+
+    try {
+      const data = (await ruangGame.get()).val() || {};
+      const pemain = Object.entries(data).filter(([id]) => id !== uid);
+
+      const daftar = () => [
+        el("h3", "👥 Pemain dalam server"),
+        el("p", `Jumlah pemain: ${Object.keys(data).length}`)
+      ];
+
+      const isi = daftar();
+
+      for (const [id, d] of pemain) {
+        isi.push(
+          el("p", "👤 " + (d.n || "Pemain")),
+          el("button", "🚩 Laporkan", "lebar", () =>
+            lembarLapor({
+              jenis: "user",
+              id,
+              label: d.n || "Pemain"
+            })
+          )
+        );
+      }
+
+      if (akuOwner()) {
+        isi.push(
+          el("button", "👑 Perintah Owner", "utama lebar", () => {
+            const perintah = [
+              el("h3", "👑 Perintah Owner"),
+              el("p", "Kelola pemain di server ini.")
+            ];
+
+            for (const [id, d] of pemain) {
+              perintah.push(
+                el("p", "👤 " + (d.n || "Pemain")),
+                el("button", "Kick pemain", "lebar", () =>
+                  db.ref("perintah/" + id)
+                    .set({ a: "kick", w: Date.now() })
+                    .catch(salah)
+                )
+              );
+            }
+
+            perintah.push(el("button", "⬅ Kembali", "lebar", () =>
+              panel.replaceChildren(...isi)
+            ));
+
+            panel.replaceChildren(...perintah);
+          })
+        );
+      }
+
+      if (typeof reset === "function") {
+        isi.push(el("button", "🔄 Reset karakter", "lebar", () => {
+          tutup();
+          reset();
+        }));
+      }
+
+      isi.push(
+        el("button", "▶ Lanjut / Resume", "utama lebar", tutup),
+        el("button", "🚪 Keluar server", "lebar", keluar)
+      );
+
+      panel.replaceChildren(...isi);
+    } catch (e) {
+      panel.replaceChildren(
+        el("p", "Gagal memuat pemain."),
+        el("button", "Tutup", "lebar", tutup)
+      );
+    }
+  };
 }
-new MutationObserver(() => {
-  const b = $("bLogo");
-  if (!$("arena")) { terbang = false; lempar = 0; return; }
-  if (!b || b.dataset.owner) return;
-  b.dataset.owner = 1;
-  b.addEventListener("click", () => {
-    const panel = $("panel");
-    panel.append(el("button", "🚩 Lapor pemain", "lebar", async () => {
-      const isi = (await ruang.get()).val() || {};
-      panel.replaceChildren(...Object.entries(isi).filter(([id]) => id !== uid).map(([id, d]) =>
-        el("button", d.n, "lebar", () => pilihAlasan(panel, { jenis: "user", id, label: d.n }))));
-    }));
-    if (akuOwner()) panel.append(el("button", "👑 Perintah Owner", "utama lebar", menuArena));
-  });
+
 }).observe(document.body, { childList: true });
 
 // MENU DAN MULAI
