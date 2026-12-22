@@ -623,24 +623,25 @@ document.body.append(akar);
     }
   }, salah);
   const nodeku = ruangP.child(uid); nodeku.onDisconnect().remove();
-  // MENU TOMBOL LOGO
-bLogo.onclick = () => {
-  const buka = panel.classList.contains("sembunyi");
-  panel.classList.toggle("sembunyi");
+  
+function keluarGame() {
+  cancelAnimationFrame(frame);
+  removeEventListener("resize", ukur);
+  ruangP.off("value", dengar);
+  nodeku.onDisconnect().cancel();
+  nodeku.remove();
+  mesinP.dispose();
+  mesinP.forceContextLoss();
+  akar.remove();
+}
 
-  if (buka) panel.replaceChildren();
-};
-
-// TUTUP MENU SAAT KLIK DI LUAR PANEL
-akar.addEventListener("click", e => {
-  if (
-    !panel.classList.contains("sembunyi") &&
-    !panel.contains(e.target) &&
-    e.target !== bLogo
-  ) {
-    panel.classList.add("sembunyi");
-  }
+pasangMenuGame({
+  logo: bLogo,
+  panel,
+  ruangGame: ruangP,
+  keluar: keluarGame
 });
+
 
   (function jalan(t = performance.now()) {
     frame = requestAnimationFrame(jalan);
