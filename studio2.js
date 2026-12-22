@@ -637,26 +637,61 @@ dunia.add(aku.g);
   }, salah);
   const nodeku = ruangP.child(uid); nodeku.onDisconnect().remove();
   
-function keluarGame() {
-  cancelAnimationFrame(frame);
-  removeEventListener("resize", ukur);
-  ruangP.off("value", dengar);
-  nodeku.onDisconnect().cancel();
-  nodeku.remove();
-  mesinP.dispose();
-  mesinP.forceContextLoss();
-  akar.remove();
-}
+  // ===== KELUAR =====
+  let emote = 0, dengarChat = null, semua = [], lihat = null;
+  const logChat = db.ref("dunia/peta_" + id + "Log");
+  function keluarGame() {
+    cancelAnimationFrame(frame);
+    removeEventListener("resize", ukur);
+    ruangP.off("value", dengar);
+    logChat.off("value", dengarChat);
+    nodeku.onDisconnect().cancel(); logChat.child(uid).onDisconnect().cancel();
+    nodeku.remove(); logChat.child(uid).remove();
+    mesinP.dispose(); mesinP.forceContextLoss(); akar.remove();
+  }
 
-pasangMenuGame({
-  logo: bLogo,
-  panel,
-  ruangGame: ruangP,
-  keluar: keluarGame,
-  reset: respawn
-});
+  // ===== MENU LOGO =====
+  pasangMenuGame({ logo: bLogo, panel, ruangGame: ruangP, keluar: keluarGame, reset: respawn });
+  const tutup = () => panel.classList.add("sembunyi");
 
+  // ===== EMOTE =====
+  tEmo.onclick = () => {
+    panel.replaceChildren(...["💃 Dance", "👉 Nunjuk", "👋 Lambai"].map((t, i) =>
+      el("button", t, "lebar", () => { emote = i + 1; tutup(); })));
+    panel.classList.remove("sembunyi");
+  };
 
+  // ===== CHAT =====
+  const riwayat = el("div"), input = el("input");
+  input.placeholder = "Ketik pesan"; input.maxLength = 60;
+  const gambarChat = () => riwayat.replaceChildren(...semua.map(m => el("p", m.n + ": " + m.t)));
+  const kirimChat = () => {
+    const teks = input.value.trim();
+    if (!teks) return;
+    input.value = ""; input.blur(); tutup();
+    logChat.child(uid).push({ n: saya.display || nama, t: teks, w: firebase.database.ServerValue.TIMESTAMP }).catch(salah);
+  };
+  input.onkeydown = e => { if (e.key === "Enter") kirimChat(); };
+  bChat.onclick = () => {
+    gambarChat();
+    panel.replaceChildren(riwayat, input, el("button", "Kirim", "utama lebar", kirimChat), el("button", "Tutup", "lebar", tutup));
+    panel.classList.remove("sembunyi");
+  };
+  logChat.child(uid).onDisconnect().remove();
+  dengarChat = logChat.on("value", s => {
+    const list = [];
+    for (const [pid, isiLog] of Object.entries(s.val() || {}))
+      for (const [kunci, m] of Object.entries(isiLog)) list.push({ ...m, pid, kunci });
+    semua = list.sort((a, b) => a.w - b.w).slice(-30);
+    if (lihat) for (const m of semua) if (!lihat.has(m.kunci)) {
+      const k = m.pid === uid ? aku : lain[m.pid];
+      if (k) bubble(k, m.t);
+    }
+    lihat = new Set(semua.map(m => m.kunci));
+    gambarChat();
+  }, salah);
+
+  // ===== LOOP GAME =====
   (function jalan(t = performance.now()) {
     frame = requestAnimationFrame(jalan);
     const dt = Math.min((t - lalu) / 1000, .05); lalu = t;
@@ -669,8 +704,8 @@ pasangMenuGame({
       pos_.y = dasar; vy = 0;
       if (set.void && dasar === 0 && !parts.some(d => d.cc && kena(pos_.x, pos_.z, d) && Math.abs(atasY(d)) < .2)) respawn();
     }
-    if (vx || vz) aku.g.rotation.y = Math.atan2(vx, vz);
-    const d = { j: vx || vz ? 1 : 0, u: pos_.y > dasar + .05 ? 1 : 0, e: 0, m: 0 };
+    if (vx || vz) { aku.g.rotation.y = Math.atan2(vx, vz); emote = 0; }
+    const d = { j: vx || vz ? 1 : 0, u: pos_.y > dasar + .05 ? 1 : 0, e: emote, m: 0 };
     gerak(aku, t, d);
     for (const k in lain) {
       const r = lain[k];
