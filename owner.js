@@ -1,0 +1,167 @@
+// DASAR
+const OWNER = "N5pCmCFEKzWJrBMLX8P3micpDQ63";
+const ALASAN = ["cheat", "pacaran", "chat tidak pantas", "item/game tidak pantas", "lainnya"];
+const akuOwner = () => uid === OWNER;
+let verif = {}, adeganGame = null, kabut = false, terbang = false, tinggiTerbang = 12, lempar = 0;
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+body.verif #saya::before{content:"✔ ";color:#3ea6ff}
+.centang{color:#3ea6ff}
+#blokir{position:fixed;inset:0;z-index:50;background:#08141d;display:grid;place-items:center;text-align:center;padding:30px}
+</style>`);
+
+// CENTANG BIRU
+const kartuVerif = kartu;
+kartu = (p, klik) => {
+  const k = kartuVerif(p, klik);
+  if (verif[p.username]) k.insertBefore(el("span", "✔ ", "centang"), k.lastChild);
+  return k;
+};
+
+// LAPOR
+function kirimLapor(t, alasan) {
+  db.ref("lapor").push({ d: uid, dn: nama, jenis: t.jenis, id: t.id, item: t.item || "", label: t.label, alasan, w: Date.now() })
+    .then(() => pesan("Laporan terkirim")).catch(salah);
+}
+const pilihAlasan = (wadah, t) => wadah.replaceChildren(el("h3", "Lapor " + t.label),
+  ...ALASAN.map(a => el("button", a, "lebar", () => { kirimLapor(t, a); wadah.replaceChildren(el("p", "Terima kasih")); })));
+const lembarLapor = t => { const w = el("div"); pilihAlasan(w, t); buka(w); };
+const profilLapor = bukaProfil;
+bukaProfil = id => {
+  profilLapor(id);
+  $("isi").append(el("button", "🚩 Lapor", "lebar", () => lembarLapor({ jenis: "user", id, label: teman[id].display })));
+};
+const kartuLapor = kartuItem;
+kartuItem = (id, teks, aksi) => {
+  const k = kartuLapor(id, teks, aksi), it = items[id];
+  if (it.pembuat !== uid) k.append(el("button", "🚩 Lapor", "", () => lembarLapor({ jenis: "item", id: it.pembuat, item: id, label: it.nama })));
+  if (akuOwner()) k.append(el("button", "👑 Hapus", "", () => db.ref("item/" + id).remove().then(() => pesan("Dihapus")).catch(salah)));
+  return k;
+};
+
+// KELOLA PEMAIN
+async function kelola(id) {
+  const n = (await db.ref("profil/" + id + "/username").get()).val();
+  const angka = el("input"); angka.type = "number"; angka.placeholder = "Jumlah (hari / Card / Roxut)";
+  const alasan = el("input"); alasan.placeholder = "Alasan ban";
+  const jalan = (teks, f) => el("button", teks, "lebar", () => f(Math.floor(+angka.value)).then(() => pesan("Berhasil")).catch(salah));
+  const hari = (j, f) => j > 0 ? f(Date.now() + j * 864e5) : Promise.reject(Error("Isi jumlah hari"));
+  const uang = m => j => j ? db.ref(`users/${id}/dompet/${m}`).transaction(v => Math.max(0, (v || 0) + j)) : Promise.reject(Error("Isi jumlah"));
+  buka(el("h2", "👤 @" + n), angka, alasan,
+    jalan("⛔ Ban (hari)", j => hari(j, sampai => db.ref("ban/" + id).set({ sampai, alasan: alasan.value }))),
+    jalan("✅ Buka ban", () => db.ref("ban/" + id).remove()),
+    jalan("🦈 Beri Plus (hari)", j => hari(j, s => db.ref("profil/" + id + "/plus").set(s))),
+    jalan("Cabut Plus", () => db.ref("profil/" + id + "/plus").set(0)),
+    jalan(verif[n] ? "Cabut centang biru" : "✔ Beri centang biru", () => db.ref("verif/" + n).set(verif[n] ? null : true)),
+    jalan("🃏 Tambah Card (minus = kurangi)", uang("card")),
+    jalan("⬡ Tambah Roxut (minus = kurangi)", uang("roxut")));
+}
+async function bukaLaporan() {
+  const data = (await db.ref("lapor").get()).val() || {};
+  const list = Object.entries(data).reverse().map(([kunci, l]) => {
+    const k = el("div", `@${l.dn} melaporkan "${l.label}": ${l.alasan}`, "kosong");
+    const beres = () => db.ref("lapor/" + kunci).remove().then(() => k.remove()).catch(salah);
+    k.append(el("button", "Kelola / ban", "utama lebar", () => kelola(l.id)), el("button", "Abaikan", "lebar", beres));
+    if (l.item) k.append(el("button", "Hapus item", "lebar", () => db.ref("item/" + l.item).remove().then(beres).catch(salah)));
+    return k;
+  });
+  buka(el("h2", "📨 Laporan"), ...(list.length ? list : [el("p", "Kosong")]));
+}
+function cariPemain(judul, lanjut) {
+  const i = el("input"); i.placeholder = "Nama pengguna";
+  buka(el("h2", judul), i, el("button", "Cari", "utama lebar", async () => {
+    const n = i.value.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(n)) return pesan("Nama tidak valid");
+    const id = (await db.ref("cari/" + n).get()).val();
+    id ? lanjut(id, n) : pesan("Tidak ditemukan");
+  }));
+}
+
+// EFEK DI DALAM GAME
+const adeganAsli = adeganBaru;
+adeganBaru = () => {
+  const s = adeganAsli();
+  s.fog = new THREE.Fog("#9aa7b0", kabut ? 8 : 500, kabut ? 45 : 1000);
+  return adeganGame = s;
+};
+const gerakOwner = gerak;
+gerak = (k, t, d) => {
+  gerakOwner(k, t, d);
+  if (d.x !== undefined || !$("arena")) return; // hanya karakter sendiri
+  const p = k.g.position;
+  k.g.rotation.x = 0;
+  if (lempar) {
+    const u = (t - lempar) / 1500;
+    if (u >= 1) lempar = 0;
+    else {
+      p.y = Math.max(0, Math.sin(Math.PI * u) * 25);
+      if (Math.hypot(p.x + .35, p.z) < 38) p.x += .35;
+      k.g.rotation.x = u * 12.56;
+    }
+  } else if (terbang) p.y = tinggiTerbang;
+};
+function keluarPaksa() {
+  if (!$("arena")) return;
+  $("bLogo").click();
+  const b = [...$("panel").querySelectorAll("button")].find(x => x.textContent.includes("Keluar"));
+  if (b) b.click();
+}
+async function menuArena() {
+  const panel = $("panel"), isi = (await ruang.get()).val() || {};
+  const lain = Object.entries(isi).filter(([id]) => id !== uid);
+  if (!akuOwner()) return;
+  const kirim = (id, a) => db.ref("perintah/" + id).set({ a, w: Date.now() }).catch(salah);
+  panel.replaceChildren(el("h3", "👑 Perintah"),
+    el("button", "🕊 Fly on/off", "lebar", () => terbang = !terbang),
+    el("button", "▲ Naik", "", () => tinggiTerbang += 4), el("button", "▼ Turun", "", () => tinggiTerbang = Math.max(2, tinggiTerbang - 4)),
+    el("button", "🌫 Kabut on/off", "lebar", () => db.ref("efek/kabut").set(!kabut).catch(salah)),
+    ...lain.flatMap(([id, d]) => [el("p", d.n), el("button", "Kick", "", () => kirim(id, "kick")), el("button", "Fling", "", () => kirim(id, "fling"))]));
+}
+new MutationObserver(() => {
+  const b = $("bLogo");
+  if (!$("arena")) { terbang = false; lempar = 0; return; }
+  if (!b || b.dataset.owner) return;
+  b.dataset.owner = 1;
+  b.addEventListener("click", () => {
+    const panel = $("panel");
+    panel.append(el("button", "🚩 Lapor pemain", "lebar", async () => {
+      const isi = (await ruang.get()).val() || {};
+      panel.replaceChildren(...Object.entries(isi).filter(([id]) => id !== uid).map(([id, d]) =>
+        el("button", d.n, "lebar", () => pilihAlasan(panel, { jenis: "user", id, label: d.n }))));
+    }));
+    if (akuOwner()) panel.append(el("button", "👑 Perintah Owner", "utama lebar", menuArena));
+  });
+}).observe(document.body, { childList: true });
+
+// MENU DAN MULAI
+$("keluar").before(el("button", "🚩 Lapor pengguna", "lebar", () =>
+  cariPemain("🚩 Lapor pengguna", (id, n) => lembarLapor({ jenis: "user", id, label: "@" + n }))));
+auth.onAuthStateChanged(u => {
+  if (!u) return;
+  uid = u.uid;
+  if (akuOwner()) $("keluar").before(el("button", "👑 Laporan", "utama lebar", bukaLaporan),
+    el("button", "👑 Kelola pemain", "utama lebar", () => cariPemain("👑 Kelola pemain", kelola)));
+  db.ref("verif").on("value", s => {
+    verif = s.val() || {}; document.body.classList.toggle("verif", !!verif[u.email.split("@")[0]]); gambarTeman();
+  });
+  db.ref("efek/kabut").on("value", s => {
+    kabut = !!s.val();
+    if (adeganGame) { adeganGame.fog.near = kabut ? 8 : 500; adeganGame.fog.far = kabut ? 45 : 1000; }
+  });
+  db.ref("perintah/" + uid).on("value", s => {
+    const c = s.val();
+    if (!c) return;
+    s.ref.remove();
+    if (Date.now() - c.w > 15000) return;
+    if (c.a === "kick") { keluarPaksa(); pesan("Kamu di-kick"); }
+    if (c.a === "fling" && $("arena")) lempar = performance.now();
+  });
+  db.ref("ban/" + uid).on("value", s => {
+    const b = s.val(), kena = b && b.sampai > Date.now();
+    if ($("blokir")) $("blokir").remove();
+    if (!kena) return;
+    keluarPaksa();
+    const layar = el("div", `⛔ Akunmu diblokir sampai ${new Date(b.sampai).toLocaleString("id-ID")}. ${b.alasan || ""}`);
+    layar.id = "blokir"; document.body.append(layar);
+  });
+});
