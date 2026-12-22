@@ -296,6 +296,136 @@ async function bukaStudio(id) {
   kv.onpointerup = kv.onpointercancel = e => {
     if (tarik) tarik = null;
     else lepasAsli(e);
+      // WORKSPACE, PENGATURAN, TUTORIAL
+  let multi = false, dipindah = [], setelan = { void: false, langit: "#8fd3ff" };
+  document.head.insertAdjacentHTML("beforeend", "<style>#pesan{z-index:60}</style>");
+  const anak = idn => isi.children.filter(m => m.userData.induk === idn);
+  const turunan = m => anak(m.userData.id).flatMap(a => [a, ...turunan(a)]);
+  const rapikan = () => {
+    const ada = new Set(), ganti = {}, salinanBaru = [];
+    for (const m of isi.children) {
+      const d = m.userData;
+      if (!d.id || ada.has(d.id)) {
+        const idLama = d.id;
+        d.id = db.ref().push().key;
+        if (idLama) { ganti[idLama] = d.id; salinanBaru.push(d); }
+      }
+      ada.add(d.id);
+    }
+    salinanBaru.forEach(d => { if (ganti[d.induk]) d.induk = ganti[d.induk]; });
+  };
+
+  // PANEL WORKSPACE
+  const bukaWS = () => {
+    menu_ = "ws"; rapikan(); panel.classList.remove("sembunyi");
+    const aksi = (t, f) => el("button", t, "lebar", () => { f(); segar(); bukaWS(); });
+    const semuaId = new Set(isi.children.map(m => m.userData.id));
+    const baris = (m, tingkat) => [
+      el("button", "— ".repeat(tingkat) + m.userData.n, "lebar" + (pilih.has(m) ? " utama" : ""), () => {
+        if (!multi) { pilih.clear(); pilih.add(m); }
+        else pilih.has(m) ? pilih.delete(m) : pilih.add(m);
+        segar(); bukaWS();
+      }),
+      ...anak(m.userData.id).flatMap(a => baris(a, tingkat + 1))
+    ];
+    panel.replaceChildren(el("h3", "🌳 Workspace"),
+      aksi("Multi select: " + (multi ? "ON" : "OFF"), () => multi = !multi),
+      aksi("Pilih semua child", () => [...pilih].flatMap(turunan).forEach(m => pilih.add(m))),
+      aksi("✂️ Potong (mau dipindah)", () => { dipindah = [...pilih]; pilih.clear(); }),
+      aksi("📥 Tempel ke dalam part", () => {
+        const tujuan = [...pilih][0];
+        if (!tujuan) return;
+        dipindah.forEach(m => {
+          if (m !== tujuan && m.parent === isi && !turunan(m).includes(tujuan)) m.userData.induk = tujuan.userData.id;
+        });
+        dipindah = [];
+      }),
+      aksi("Keluarkan ke Workspace", () => pilih.forEach(m => delete m.userData.induk)),
+      aksi("Hapus + child", () => new Set([...pilih].flatMap(m => [m, ...turunan(m)])).forEach(buangPart)),
+      el("p", dipindah.length ? "Pilih part tujuan, lalu tekan Tempel ke dalam" : ""),
+      ...isi.children.filter(m => !semuaId.has(m.userData.induk)).flatMap(m => baris(m, 0)));
+  };
+
+  // MULTI SELECT LEWAT TAP
+  const lepasSebelum = kv.onpointerup;
+  kv.onpointerup = e => {
+    const tap = sentuh && sentuh.geser < 8 && !main, dulu = [...pilih];
+    lepasSebelum(e);
+    if (tap && multi) {
+      const baru = [...pilih][0];
+      pilih.clear(); dulu.forEach(m => pilih.add(m));
+      if (baru) pilih.has(baru) ? pilih.delete(baru) : pilih.add(baru);
+      segar();
+    }
+    if (tap && menu_ === "ws") bukaWS();
+  };
+
+  // PENGATURAN
+  const pakaiSetelan = () => {
+    alas.visible = !setelan.void;
+    dunia.children.forEach(o => { if (o.type === "GridHelper") o.visible = !setelan.void; });
+    dunia.background.set(setelan.langit);
+  };
+  const simpanSetelan = () => { pakaiSetelan(); akun("setelan/" + id).set(setelan).catch(salah); };
+  akun("setelan/" + id).get().then(s => { setelan = { ...setelan, ...s.val() }; pakaiSetelan(); });
+  const bukaSet = () => {
+    menu_ = "set"; panel.classList.remove("sembunyi");
+    const langit = el("input"); langit.type = "color"; langit.value = setelan.langit;
+    langit.onchange = () => { setelan.langit = langit.value; simpanSetelan(); };
+    panel.replaceChildren(el("h3", "⚙️ Pengaturan"),
+      el("button", "Baseplate: " + (setelan.void ? "Void (kosong)" : "ada"), "lebar", () => { setelan.void = !setelan.void; simpanSetelan(); bukaSet(); }),
+      el("p", "Warna langit"), langit,
+      el("button", "🧹 Hapus semua part", "lebar", () => panel.replaceChildren(el("h3", "Yakin hapus semua?"),
+        el("button", "Batal", "utama lebar", bukaSet),
+        el("button", "Ya, hapus", "lebar", () => { [...isi.children].forEach(buangPart); bukaSet(); }))));
+  };
+
+  // TUTORIAL
+  const PETUNJUK = ["Geser layar untuk melihat, joystick untuk terbang.", "Tekan + Part untuk memunculkan bentuk.",
+    "Tap part, lalu tarik panahnya. Tombol Geser mengganti fungsi panah.", "Alat: nama, warna, CanCollide, Anchored, salin, hapus.",
+    "🌳: Potong part, pilih tujuan, lalu Tempel ke dalam.", "▶ tes main, 💾 simpan."];
+  const kotak = el("div", "", "sembunyi");
+  kotak.style.cssText = "position:absolute;left:28%;bottom:10px;width:44%;background:#000d;border-radius:12px;padding:10px";
+  akar.append(kotak);
+  const tutup = () => { kotak.classList.add("sembunyi"); localStorage.setItem("tutorialStudio", "1"); };
+  const tutorial = i => {
+    kotak.classList.remove("sembunyi");
+    kotak.replaceChildren(el("p", `${i + 1}/${PETUNJUK.length}. ${PETUNJUK[i]}`), el("button", "Tutup", "", tutup),
+      el("button", i < PETUNJUK.length - 1 ? "Lanjut" : "Selesai", "utama", () => i < PETUNJUK.length - 1 ? tutorial(i + 1) : tutup()));
+  };
+  if (!localStorage.getItem("tutorialStudio")) tutorial(0);
+  atas.append(el("button", "🌳", "", () => menu_ === "ws" ? bukaMenu("ws") : bukaWS()),
+    el("button", "⚙️", "", () => menu_ === "set" ? bukaMenu("set") : bukaSet()),
+    el("button", "❓", "", () => tutorial(0)));
+
+  // ANAK IKUT INDUK DAN VOID
+  (function ikutAnak() {
+    if (!akar.isConnected) return;
+    requestAnimationFrame(ikutAnak);
+    if (main) {
+      kotak.classList.add("sembunyi");
+      const p = main.aku.g.position;
+      if (setelan.void && p.y <= .05 && !isi.children.some(m => m.userData.cc && kena(p.x, p.z, m.userData) && Math.abs(atasY(m) - p.y) < .2)) {
+        const sp = isi.children.find(m => m.userData.b === "spawn");
+        p.set(sp ? sp.position.x : 0, sp ? atasY(sp) : 10, sp ? sp.position.z : 0);
+        main.vy = 0; log("Jatuh ke void, respawn");
+      }
+      return;
+    }
+    rapikan();
+    let berubah = false;
+    for (const m of isi.children) {
+      const d = m.userData, l = m.jejak;
+      if (l && l.sx === d.sx && l.sy === d.sy && l.sz === d.sz) {
+        const dx = d.x - l.x, dy = d.y - l.y, dz = d.z - l.z;
+        if (dx || dy || dz) anak(d.id).filter(a => !pilih.has(a)).forEach(a => {
+          a.userData.x += dx; a.userData.y += dy; a.userData.z += dz; berubah = true;
+        });
+      }
+      m.jejak = { ...d };
+    }
+    if (berubah) segar();
+  })();
   };
   // LOOP
   (function putar(t = performance.now()) {
