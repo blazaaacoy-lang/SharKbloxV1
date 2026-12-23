@@ -1161,69 +1161,124 @@ async function ubahMap(id, ubah) {
   await bukaStudio(id);
 }
 
-// ===== TAHAP 3: AI GEMINI (tanpa API key) =====
-const ATURAN_AI = `Kamu pembuat map game 3D. Balas HANYA JSON tanpa penjelasan:
-{"parts":[{"nama":"Lantai","bentuk":"kotak","x":0,"y":0.5,"z":0,"sx":8,"sy":1,"sz":8,"warna":"#ff0000","cc":true}],"script":[{"nama":"Lava","kode":"game.sentuh('Lava',()=>game.respawn())"}]}
-x dan z antara -90 sampai 90, y adalah titik tengah part, maksimal 100 part. Lompatan pemain paling tinggi 3 dan paling jauh 6. bentuk "spawn" untuk titik awal.
-Script memakai JavaScript: print(teks), game.pesan(teks), game.sentuh(nama,fn), game.warna(nama,hex), game.hilang(nama), game.muncul(nama), game.pindah(nama,x,y,z), game.respawn(), game.tiap(detik,fn), game.tunggu(detik,fn).
-Permintaan: `;
+// ===== TAHAP 3: CHAT AI GEMINI =====
+const riwayatAI = {}, cadanganAI = {};
+const ATURAN_CHAT = `Kamu asisten pembuat map game 3D, ramah, berbahasa Indonesia. Balas HANYA JSON:
+{"pesan":"jawabanmu ke pengguna","aksi":"ngobrol","parts":[],"script":[]}
+aksi: "ngobrol" untuk menjawab, menyapa, atau bertanya kalau permintaan belum jelas. "tambah" untuk menambah benda ke map. "ganti" untuk mengubah map yang sudah ada: parts dan script berisi SELURUH isi map setelah diubah.
+Kalau diminta mengedit, menambah banyak, atau memperbaiki, pakai "ganti" dan pertahankan part lama beserta nilai "no"-nya. Jangan membuat map kedua.
+Format part: {"nama":"Lantai","bentuk":"kotak","x":0,"y":0.5,"z":0,"sx":8,"sy":1,"sz":8,"warna":"#4fa3ff","cc":true}
+x dan z antara -90 sampai 90, y titik tengah part, maksimal 150 part. Jarak lompat paling jauh 5, naik paling tinggi 2.5. bentuk "spawn" untuk titik awal.
+Semua benda harus ada di parts supaya terlihat di editor. Script hanya untuk interaksi. Lava cukup satu lantai tipis bernama "Lava" di bawah rintangan (sy 0.5), pijakan memakai warna lain.
+Script JavaScript: {"nama":"Lava","kode":"game.sentuh('Lava',()=>game.respawn())"}. Perintah: print, game.pesan(t), game.sentuh(nama,fn), game.warna(nama,hex), game.hilang(nama), game.muncul(nama), game.pindah(nama,x,y,z), game.respawn(), game.tiap(detik,fn), game.tunggu(detik,fn), game.terbang(detik), game.sword(), game.teleport(x,y,z).`;
 
-async function terapkanAI(id, teks) {
-  const hasil = JSON.parse(teks.slice(teks.indexOf("{"), teks.lastIndexOf("}") + 1));
-  const angka = (v, min, maks, ganti) => Number.isFinite(+v) ? Math.max(min, Math.min(maks, +v)) : ganti;
-  const parts = (hasil.parts || []).slice(0, 100).map(a => ({
-    ...partBaru(JENIS_PART.includes(a.bentuk) ? a.bentuk : "kotak"),
-    n: String(a.nama || "Part").slice(0, 30),
-    x: angka(a.x, -100, 100, 0), y: angka(a.y, -50, 200, 1), z: angka(a.z, -100, 100, 0),
-    sx: angka(a.sx, .5, 100, 4), sy: angka(a.sy, .5, 100, 1), sz: angka(a.sz, .5, 100, 4),
-    w: /^#[0-9a-f]{6}$/i.test(a.warna) ? a.warna : "#a3a2a5", cc: a.cc !== false
-  }));
-  const skrip = (hasil.script || []).slice(0, 10).map(a => ({ n: String(a.nama || "Script").slice(0, 30), f: "ServerScriptService", k: String(a.kode || "") }));
-  if (!parts.length && !skrip.length) throw Error("Jawaban AI kosong");
-  await ubahMap(id, async () => {
-    const lama = (await akun("proyek/" + id).get()).val() || { nama: "Map AI", parts: [] };
-    await akun("proyek/" + id).set({ ...lama, parts: [...(lama.parts || []), ...parts], w: Date.now() });
-    if (skrip.length) {
-      const s = ((await db.ref("skripPeta/" + id).get()).val() || {}).s || [];
-      await db.ref("skripPeta/" + id).set({ d: uid, s: [...s, ...skrip] });
-    }
+async function tanyaGemini(key, isi) {
+  const kirim = model => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({ system_instruction: { parts: [{ text: ATURAN_CHAT }] }, contents: isi, generationConfig: { responseMimeType: "application/json" } })
   });
+  let r = await kirim("gemini-3.8-flash");
+  if ([404, 429, 503].includes(r.status)) r = await kirim("gemini-3.5-flash-lite");
+  const h = await r.json();
+  if (!r.ok) throw Error(r.status === 429 ? "Batas gratis habis, coba lagi nanti" : h.error?.message || "Gemini error");
+  const t = h.candidates[0].content.parts.map(p => p.text || "").join("");
+  return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+}
+
+async function bacaMap(id) {
+  const proyek = (await akun("proyek/" + id).get()).val() || { nama: "Map AI", parts: [] };
+  const s = ((await db.ref("skripPeta/" + id).get()).val() || {}).s || [];
+  return { proyek, parts: proyek.parts || [], s };
+}
+const tulisMap = (id, proyek, parts, s) => ubahMap(id, async () => {
+  await akun("proyek/" + id).set({ ...proyek, parts, w: Date.now() });
+  await db.ref("skripPeta/" + id).set({ d: uid, s });
+});
+
+async function pakaiHasil(id, hasil) {
+  const { proyek, parts, s } = await bacaMap(id);
+  const ganti = hasil.aksi === "ganti" && parts.length <= 150;
+  const angka = (v, min, maks, asal) => v != null && Number.isFinite(+v) ? Math.max(min, Math.min(maks, +v)) : asal;
+  const baru = (hasil.parts || []).slice(0, 150).map(a => {
+    const lama = parts[a.no] || { ...partBaru(JENIS_PART.includes(a.bentuk) ? a.bentuk : "kotak"), w: "#a3a2a5" };
+    return { ...lama,
+      n: String(a.nama || lama.n).slice(0, 30),
+      x: angka(a.x, -100, 100, lama.x), y: angka(a.y, -50, 200, lama.y), z: angka(a.z, -100, 100, lama.z),
+      sx: angka(a.sx, .5, 200, lama.sx), sy: angka(a.sy, .5, 100, lama.sy), sz: angka(a.sz, .5, 200, lama.sz),
+      w: /^#[0-9a-f]{6}$/i.test(a.warna) ? a.warna : lama.w, cc: a.cc == null ? lama.cc : !!a.cc };
+  });
+  const skrip = (hasil.script || []).slice(0, 10).map(a => ({ n: String(a.nama || "Script").slice(0, 30), f: "ServerScriptService", k: String(a.kode || "") }));
+  if (!baru.length && !skrip.length) return;
+  cadanganAI[id] = { parts, s };
+  const skripBaru = ganti && skrip.length ? [...s.filter(x => x.f !== "ServerScriptService"), ...skrip] : [...s, ...skrip];
+  await tulisMap(id, proyek, ganti && baru.length ? baru : [...parts, ...baru], skripBaru);
 }
 
 function panelAI(id) {
-  const w = kotakPanel(), kunci = el("input"), mau = el("textarea");
+  const w = kotakPanel(), kunci = el("input"), isiChat = el("div"), ketik = el("input");
+  const riwayat = riwayatAI[id] = riwayatAI[id] || [];
   kunci.type = "password"; kunci.placeholder = "API key Gemini kamu";
   kunci.value = localStorage.getItem("kunciGemini") || "";
-  mau.placeholder = "Mau buat apa? contoh: obby 10 lompatan dengan lava";
-
-  const tanya = model => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": kunci.value.trim() },
-    body: JSON.stringify({ contents: [{ parts: [{ text: ATURAN_AI + mau.value }] }], generationConfig: { responseMimeType: "application/json" } })
-  });
-
-  const buat = el("button", "✨ Buat", "utama", async () => {
-    if (!kunci.value.trim() || !mau.value.trim()) return pesan("Isi API key dan idemu dulu");
-    localStorage.setItem("kunciGemini", kunci.value.trim());
-    buat.disabled = true; buat.textContent = "Gemini sedang membuat...";
+  ketik.placeholder = "Tulis pesan ke AI"; 
+  isiChat.style.cssText = "max-height:150px;overflow:auto;font-size:13px";
+  const tampilChat = () => {
+    isiChat.replaceChildren(...riwayat.map(m => el("p", (m.role === "user" ? "Kamu: " : "🤖 ") + m.teks)));
+    isiChat.scrollTop = isiChat.scrollHeight;
+  };
+  const kirim = el("button", "Kirim", "utama", async () => {
+    const teks = ketik.value.trim(), key = kunci.value.trim();
+    if (!key || !teks) return pesan("Isi API key dan pesan dulu");
+    localStorage.setItem("kunciGemini", key);
+    ketik.value = ""; riwayat.push({ role: "user", teks }); tampilChat();
+    kirim.disabled = true; kirim.textContent = "AI sedang mengerjakan...";
     try {
-      let r = await tanya("gemini-3.8-flash");
-      if ([404, 429, 503].includes(r.status)) r = await tanya("gemini-3.5-flash-lite");
-      const h = await r.json();
-      if (!r.ok) throw Error(r.status === 429 ? "Batas gratis habis, coba lagi nanti" : h.error?.message || "Gemini error");
-      await terapkanAI(id, h.candidates[0].content.parts.map(p => p.text || "").join(""));
-    } catch (e) {
-      pesan(String(e.message).slice(0, 80));
-      buat.disabled = false; buat.textContent = "✨ Buat";
-    }
+      const { parts, s } = await bacaMap(id);
+      const map = JSON.stringify({ parts: parts.slice(0, 150).map((d, no) => ({ no, nama: d.n, bentuk: d.b, x: d.x, y: d.y, z: d.z, sx: d.sx, sy: d.sy, sz: d.sz, warna: d.w, cc: d.cc })), script: s.map(x => ({ nama: x.n, kode: x.k })) });
+      const isi = riwayat.slice(-9).map(m => ({ role: m.role, parts: [{ text: m.teks }] }));
+      while (isi[0].role !== "user") isi.shift();
+      isi[isi.length - 1].parts[0].text = "Isi map sekarang: " + map + "\nPesan: " + teks;
+      const hasil = await tanyaGemini(key, isi);
+      riwayat.push({ role: "model", teks: String(hasil.pesan || "Selesai").slice(0, 500) }); tampilChat();
+      if (hasil.aksi === "tambah" || hasil.aksi === "ganti") {
+        await pakaiHasil(id, hasil);
+        return panelAI(id);
+      }
+    } catch (e) { pesan(String(e.message).slice(0, 80)); }
+    kirim.disabled = false; kirim.textContent = "Kirim";
   });
-
-  w.append(el("h3", "✨ Buat pakai Gemini"), kunci,
+  w.append(el("h3", "✨ Chat AI"), kunci,
     el("button", "Ambil API key", "", () => window.open("https://aistudio.google.com/apikey", "_blank")),
-    mau, buat,
-    el("button", "Hapus API key", "", () => { localStorage.removeItem("kunciGemini"); kunci.value = ""; }),
+    isiChat, ketik, kirim,
+    el("button", "↩ Batalkan perubahan AI", "", async () => {
+      const c = cadanganAI[id];
+      if (!c) return pesan("Belum ada perubahan");
+      const { proyek } = await bacaMap(id);
+      delete cadanganAI[id];
+      await tulisMap(id, proyek, c.parts, c.s);
+    }),
     el("button", "Tutup", "", () => w.remove()));
+  tampilChat();
 }
+
+// ===== PERINTAH SCRIPT BARU: TERBANG, SWORD, TELEPORT =====
+const DASAR_SK = `game.terbang = s => kirim({ t: "terbang", s });
+game.sword = () => kirim({ t: "sword" });
+game.teleport = (x, y, z) => kirim({ t: "teleport", x, y, z });`;
+const mulaiAsli = mulaiSkrip;
+mulaiSkrip = (kode, parts, mesh, log) => mulaiAsli(kode.length ? [{ n: "dasar", k: DASAR_SK }, ...kode] : kode, parts, mesh, log);
+let waktuTerbang = 0;
+addEventListener("message", e => {
+  if (!sk || e.source !== sk.bingkai.contentWindow) return;
+  const m = e.data || {};
+  if (m.t === "sword") swPunya = true;
+  if (m.t === "teleport" && sk.diri && [m.x, m.y, m.z].every(Number.isFinite)) sk.diri.set(m.x, m.y, m.z);
+  if (m.t === "terbang") {
+    izin = { ...izin, fly: true };
+    clearTimeout(waktuTerbang);
+    waktuTerbang = setTimeout(() => izin = { ...izin, fly: false }, Math.max(1, Math.min(120, +m.s || 10)) * 1000);
+  }
+});
 
 // ===== TAHAP 4: PANEL STARTERGUI + STARTERPACK =====
 function panelGui(id) {
