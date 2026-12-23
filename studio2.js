@@ -1376,3 +1376,35 @@ tanyaGemini = async (key, isi) => {
   }
   throw Error(galat);
 };
+// ===== PERBAIKAN GEMINI: COBA BEBERAPA MODEL =====
+tanyaGemini = async (key, isi) => {
+  const badan = JSON.stringify({ system_instruction: { parts: [{ text: ATURAN_CHAT }] }, contents: isi, generationConfig: { responseMimeType: "application/json" } });
+  const model = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash"];
+  const tulis = t => {
+    const b = [...document.querySelectorAll("#bengkel button")].find(x => x.textContent.startsWith("AI "));
+    if (b) b.textContent = t;
+  };
+  const galat = {};
+  for (let putaran = 1; putaran <= 2; putaran++) {
+    for (const m of model) {
+      const stop = new AbortController(), batas = setTimeout(() => stop.abort(), 45000);
+      tulis("AI mencoba " + m + " (putaran " + putaran + ")");
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+          method: "POST", signal: stop.signal,
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: badan
+        });
+        const h = await r.json();
+        if (!r.ok) throw Error(r.status + " " + (h.error?.message || "Gemini error"));
+        const t = h.candidates[0].content.parts.map(p => p.text || "").join("");
+        return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+      } catch (e) {
+        galat[m] = e.name === "AbortError" ? "kelamaan" : e.message.slice(0, 40);
+      } finally {
+        clearTimeout(batas);
+      }
+    }
+    if (putaran === 1) { tulis("AI menunggu server, sebentar..."); await new Promise(ok => setTimeout(ok, 8000)); }
+  }
+  throw Error(Object.entries(galat).map(([m, e]) => m.replace("gemini-", "") + ": " + e).join(" | "));
+};
