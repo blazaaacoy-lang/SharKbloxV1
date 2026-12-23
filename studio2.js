@@ -741,6 +741,7 @@ bukaStudio = async id => {
   if ($("bengkel") || $("arena")) return;
   const lama = (await akun("proyek/" + id).get()).val() || { nama: "Map baru", parts: [{ ...partBaru("spawn"), y: .25 }] };
   const set = (await akun("setelan/" + id).get()).val() || {};
+  const skrip = ((await db.ref("skripPeta/" + id).get().catch(() => null))?.val() || {}).s || [];
   let judul = lama.nama, dipilih = null, salinan = null, alat = "Select", layanan = "Workspace", tarik = null, sentuh = null, pusat = null, miring = false, yaw = 0, pitch = -.5, jx = 0, jy = 0, frame;
   tampil("lembar", false);
 
@@ -786,6 +787,7 @@ bukaStudio = async id => {
   const stik = el("div"); stik.id = "stik"; stik.append(el("i"));
 
   const simpan = () => akun("proyek/" + id).set({ nama: judul, parts: isi.children.map(m => m.userData), w: Date.now() })
+    .then(() => db.ref("skripPeta/" + id).set({ d: uid, s: skrip }))
     .then(() => pesan("Tersimpan")).catch(salah);
   const pilihPart = m => { dipilih = m; layanan = "Workspace"; isi.children.forEach(terapkan); gambar(); };
   const hapus = () => {
@@ -814,14 +816,39 @@ bukaStudio = async id => {
     };
     return baris(nama, i);
   }
+  const bukaSkrip = x => {
+    const w = el("div"), nm = el("input"), teks = el("textarea");
+    w.style.cssText = "position:absolute;left:8px;top:8px;right:8px;bottom:8px;background:#1e1e1e;padding:8px;display:flex;flex-direction:column;gap:6px;z-index:60";
+    nm.value = x.n; teks.value = x.k; teks.spellcheck = false;
+    teks.style.cssText = "flex:1;background:#111;color:#d4d4d4;font:13px monospace;resize:none";
+    w.append(nm, teks,
+      el("button", "✔ Simpan Script", "utama", () => { x.n = nm.value.slice(0, 30) || "Script"; x.k = teks.value; w.remove(); gambar(); simpan(); }),
+      el("button", "🗑 Hapus Script", "", () => { skrip.splice(skrip.indexOf(x), 1); w.remove(); gambar(); simpan(); }));
+    akar.append(w);
+  };
+  const terbuka = new Set(["Workspace"]);
+  const aturAlas = ada => {
+    set.void = !ada; alas.visible = ada; dipilih = null; layanan = "Workspace";
+    akun("setelan/" + id).set(set).catch(salah); gambar();
+  };
   function gambar() {
     jelajah.replaceChildren(el("b", " Explorer"), ...LAYANAN.flatMap(n => {
-      const b = el("button", (n === "Workspace" ? "▾ 🌍 " : "▸ 📁 ") + n, !dipilih && layanan === n ? "aktif" : "", () => { dipilih = null; layanan = n; isi.children.forEach(terapkan); gambar(); });
-      if (n !== "Workspace") return [b];
-      return [b, ...isi.children.map(m => {
-        const c = el("button", "　🧱 " + m.userData.n, m === dipilih ? "aktif" : "", () => pilihPart(m));
-        return c;
+      const b = el("button", (terbuka.has(n) ? "▾ " : "▸ ") + (n === "Workspace" ? "🌍 " : "📁 ") + n, !dipilih && layanan === n ? "aktif" : "", () => {
+        terbuka.has(n) ? terbuka.delete(n) : terbuka.add(n);
+        dipilih = null; layanan = n; isi.children.forEach(terapkan); gambar();
+      });
+      if (!terbuka.has(n)) return [b];
+      if (n === "ServerScriptService" || n === "StarterPlayer") return [b,
+        ...skrip.filter(x => x.f === n).map(x => el("button", "　📜 " + x.n, "", () => bukaSkrip(x))),
+        el("button", "　➕ Script", "", () => {
+          const baru = { n: "Script" + (skrip.length + 1), f: n, k: 'print("Halo")' };
+          skrip.push(baru); gambar(); bukaSkrip(baru);
+        })];
+      if (n !== "Workspace") return [b, el("button", "　(kosong)")];
+      const lantaiDasar = set.void ? [] : [el("button", "　⬜ Baseplate", layanan === "Baseplate" ? "aktif" : "", () => {
+        dipilih = null; layanan = "Baseplate"; isi.children.forEach(terapkan); gambar();
       })];
+      return [b, ...lantaiDasar, ...isi.children.map(m => el("button", "　🧱 " + m.userData.n, m === dipilih ? "aktif" : "", () => pilihPart(m)))];
     }));
     sifat.replaceChildren(el("b", " Properties - " + (dipilih ? dipilih.userData.n : layanan)));
     if (dipilih) {
@@ -833,11 +860,13 @@ bukaStudio = async id => {
         ...["x", "y", "z"].map(s => kolom("Rotation " + s.toUpperCase(), Math.round(d["r" + s] * 180 / Math.PI), v => d["r" + s] = v * Math.PI / 180, "number")),
         kolom("CanCollide", d.cc, v => d.cc = v, "checkbox"),
         kolom("Anchored", d.an, v => d.an = v, "checkbox"));
+    } else if (layanan === "Baseplate") {
+      sifat.append(el("button", "🗑 Hapus Baseplate", "", () => aturAlas(false)));
     } else if (layanan === "Lighting") {
-      sifat.append(kolom("Sky", set.langit || "#8fd3ff", v => { set.langit = v; dunia.background.set(v); akun("setelan/" + id).set(set).catch(salah); }, "color"),
-        kolom("Baseplate", !set.void, v => { set.void = !v; alas.visible = v; akun("setelan/" + id).set(set).catch(salah); }, "checkbox"));
+      sifat.append(kolom("Sky", set.langit || "#8fd3ff", v => { set.langit = v; dunia.background.set(v); akun("setelan/" + id).set(set).catch(salah); }, "color"));
     } else if (layanan === "Workspace") {
       sifat.append(kolom("Nama map", judul, v => judul = String(v).trim().slice(0, 30) || "Map baru"));
+      if (set.void) sifat.append(el("button", "➕ Pasang Baseplate", "", () => aturAlas(true)));
     } else sifat.append(el("p", "Isi folder ini dibuat di tahap berikutnya."));
   }
 
@@ -870,7 +899,7 @@ bukaStudio = async id => {
 
   // ===== KONTROL SENTUH =====
   const ukur = () => {
-    if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+    if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
     miring = innerHeight > innerWidth;
     const w = miring ? innerHeight : innerWidth, h = miring ? innerWidth : innerHeight;
     akar.style.width = w + "px"; akar.style.height = h + "px";
@@ -932,15 +961,188 @@ bukaStudio = async id => {
     tarik = sentuh = null;
   };
 
+  // ===== TES PLAY + OUTPUT =====
+  let main = null;
+  const out = el("div", "", "sembunyi"), tStop = el("button", "⏹ Stop", "sembunyi"), tLompat = el("button", "⬆", "sembunyi");
+  out.style.cssText = "position:absolute;right:6px;top:6px;width:208px;max-height:40%;overflow:auto;background:#000c;font-size:12px;padding:6px";
+  tStop.style.cssText = "left:8px;top:8px"; tLompat.id = "lompat";
+  akar.append(out, tStop, tLompat);
+  const log = t => { out.append(el("div", "> " + t)); out.scrollTop = out.scrollHeight; };
+  const atasY = m => m.position.y + m.userData.sy / 2;
+  const kena = (x, z, d) => Math.abs(x - d.x) < d.sx / 2 + .7 && Math.abs(z - d.z) < d.sz / 2 + .7;
+  const lantai = (x, z, y) => {
+    const h = isi.children.filter(m => m.userData.cc && kena(x, z, m.userData) && y >= atasY(m) - .8).map(atasY);
+    return Math.max(set.void ? -999 : 0, ...h);
+  };
+  const boleh = (x, z, y) => window.tembus || !isi.children.some(m => m.userData.cc && kena(x, z, m.userData) && y < atasY(m) - .8 && y + 4.8 > m.position.y - m.userData.sy / 2);
+  const keSpawn = () => {
+    const s = isi.children.find(m => m.userData.b === "spawn"), d = s && s.userData;
+    main.aku.g.position.set(d ? d.x : 0, d ? d.y + d.sy / 2 : 2, d ? d.z : 0); main.vy = 0;
+  };
+  const mulai = () => {
+    pilihPart(null);
+    const asli = isi.children.map(m => m.userData);
+    isi.children.forEach(m => m.userData = { ...m.userData });
+    main = { asli, aku: rig(saya.avatar), vy: 0, kam: kam.position.clone(), yaw, pitch };
+    dunia.add(main.aku.g); keSpawn(); pitch = -.4;
+    swDaftar = isi.children.map(m => m.userData).filter(d => /^(sword|pedang)/i.test(d.n));
+    swPunya = swPegang = false;
+    [atas, jelajah, sifat, menu].forEach(x => x.classList.add("sembunyi"));
+    [out, tStop, tLompat].forEach(x => x.classList.remove("sembunyi"));
+    out.replaceChildren(el("b", "📄 Output"));
+    log("Play dimulai"); log("Jumlah part: " + isi.children.length);
+    if (!isi.children.some(m => m.userData.b === "spawn")) log("Peringatan: tidak ada SpawnLocation");
+    mulaiSkrip(skrip, isi.children.map(m => m.userData), [...isi.children], log);
+  };
+  tStop.onclick = () => {
+    const asli = main.asli;
+    dunia.remove(main.aku.g); buang(main.aku.b);
+    kam.position.copy(main.kam); yaw = main.yaw; pitch = main.pitch; main = null;
+    ["hotbar", "tebas", "ambil", "terbang"].forEach(x => { if ($(x)) $(x).remove(); });
+    hentikanSkrip();
+    isi.children.forEach((m, i) => { m.userData = asli[i]; m.visible = true; terapkan(m); });
+    [out, tStop, tLompat].forEach(x => x.classList.add("sembunyi"));
+    [atas, jelajah, sifat].forEach(x => x.classList.remove("sembunyi"));
+    gambar();
+  };
+  tLompat.onpointerdown = () => {
+    const p = main && main.aku.g.position;
+    if (p && p.y <= lantai(p.x, p.z, p.y) + .1) main.vy = 17;
+  };
+  const tombol = t => [...atas.children].find(b => b.textContent === t);
+  tombol("▶ Play").onclick = mulai;
+  const hapusPart = tombol("Delete").onclick;
+  tombol("Delete").onclick = () => !dipilih && layanan === "Baseplate" ? aturAlas(false) : hapusPart();
+  const angkat = kv.onpointerup;
+  kv.onpointerup = kv.onpointercancel = e => { if (main) sentuh = null; else angkat(e); };
+
+  const jalanMain = (t, dt) => {
+    const a = main.aku, p = a.g.position, c = Math.cos(yaw), s = Math.sin(yaw);
+    const vx = (c * jx + s * jy) * 12, vz = (-s * jx + c * jy) * 12;
+    for (const m of isi.children) {
+      const d = m.userData;
+      if (!d.an) m.position.y = Math.max(d.sy / 2, m.position.y - 20 * dt);
+    }
+    if (boleh(p.x + vx * dt, p.z, p.y)) p.x += vx * dt;
+    if (boleh(p.x, p.z + vz * dt, p.y)) p.z += vz * dt;
+    main.vy -= 40 * dt; p.y += main.vy * dt;
+    const dasar = lantai(p.x, p.z, p.y);
+    if (p.y <= dasar) { p.y = dasar; main.vy = 0; }
+    if (p.y < -30) { log("Jatuh ke void, respawn"); keSpawn(); }
+    if (vx || vz) a.g.rotation.y = Math.atan2(vx, vz);
+    gerak(a, t, { j: vx || vz ? 1 : 0, u: p.y > dasar + .05 ? 1 : 0, e: 0, m: 0 });
+    kam.position.set(p.x + s * 16, p.y + 10, p.z + c * 16); kam.lookAt(p.x, p.y + 3, p.z);
+  };
+
   gambar();
   let lalu = performance.now();
   (function putar(t = performance.now()) {
     frame = requestAnimationFrame(putar);
     const dt = Math.min((t - lalu) / 1000, .05); lalu = t;
-    kam.rotation.set(pitch, yaw, 0);
-    const maju = new THREE.Vector3(0, 0, -1).applyEuler(kam.rotation), kanan = new THREE.Vector3(1, 0, 0).applyEuler(kam.rotation);
-    kam.position.addScaledVector(maju, -jy * 30 * dt).addScaledVector(kanan, jx * 30 * dt);
-    aturPanah();
+    if (main) { panah.visible = false; jalanMain(t, dt); }
+    else {
+      kam.rotation.set(pitch, yaw, 0);
+      const maju = new THREE.Vector3(0, 0, -1).applyEuler(kam.rotation), kanan = new THREE.Vector3(1, 0, 0).applyEuler(kam.rotation);
+      kam.position.addScaledVector(maju, -jy * 30 * dt).addScaledVector(kanan, jx * 30 * dt);
+      aturPanah();
+    }
     mesin.render(dunia, kam);
   })();
 };
+// ===================== TAHAP 2 - SCRIPT =====================
+let sk = null, sceneSk = null;
+
+// ===== RUANG AMAN (script pemain tidak bisa menyentuh akun) =====
+const ISI_SK = `<script>
+const daftar = {}, kirim = m => parent.postMessage(m, "*");
+const print = (...a) => kirim({ t: "log", v: a.join(" ") });
+const game = {
+  pesan: v => kirim({ t: "pesan", v }),
+  warna: (n, v) => kirim({ t: "warna", n, v }),
+  pindah: (n, x, y, z) => kirim({ t: "pindah", n, x, y, z }),
+  hilang: n => kirim({ t: "tampil", n, v: false }),
+  muncul: n => kirim({ t: "tampil", n, v: true }),
+  respawn: () => kirim({ t: "respawn" }),
+  sentuh: (n, f) => { (daftar[n] = daftar[n] || []).push(f); kirim({ t: "pantau", n }); },
+  tiap: (s, f) => setInterval(f, Math.max(.1, s) * 1000),
+  tunggu: (s, f) => setTimeout(f, s * 1000)
+};
+onerror = m => print("Error: " + m);
+onmessage = e => {
+  if (e.data.kode) for (const s of e.data.kode) {
+    try { new Function("game", "print", s.k)(game, print); } catch (x) { print(s.n + ": " + x.message); }
+  }
+  if (e.data.sentuh) (daftar[e.data.sentuh] || []).forEach(f => f());
+};
+kirim({ t: "siap" });
+<\/script>`;
+
+function hentikanSkrip() {
+  if (sk) sk.bingkai.remove();
+  sk = null;
+}
+
+function mulaiSkrip(kode, parts, mesh, log) {
+  hentikanSkrip();
+  if (!kode.length) return;
+  const bingkai = document.createElement("iframe");
+  bingkai.setAttribute("sandbox", "allow-scripts");
+  bingkai.style.display = "none";
+  bingkai.srcdoc = ISI_SK;
+  sk = { bingkai, kode, parts, mesh, log, diri: null, pantau: new Set(), nempel: new Set(), cc: parts.map(d => d.cc) };
+  document.body.append(bingkai);
+}
+
+function keSpawnSk() {
+  const s = sk.parts.find(d => d.b === "spawn");
+  if (sk.diri) sk.diri.set(s ? s.x : 0, s ? s.y + s.sy / 2 : 2, s ? s.z : 0);
+}
+
+// ===== TERIMA PERINTAH DARI SCRIPT =====
+addEventListener("message", e => {
+  if (!sk || e.source !== sk.bingkai.contentWindow) return;
+  const m = e.data || {};
+  if (m.t === "siap") sk.bingkai.contentWindow.postMessage({ kode: sk.kode }, "*");
+  if (m.t === "log") sk.log(String(m.v).slice(0, 200));
+  if (m.t === "pesan") pesan(String(m.v).slice(0, 80));
+  if (m.t === "respawn") keSpawnSk();
+  if (m.t === "pantau") sk.pantau.add(String(m.n));
+  sk.parts.forEach((d, i) => {
+    const o = sk.mesh[i];
+    if (!o || d.n !== m.n) return;
+    if (m.t === "warna" && /^#[0-9a-f]{6}$/i.test(m.v)) o.material.color.set(m.v);
+    if (m.t === "pindah" && [m.x, m.y, m.z].every(Number.isFinite)) { d.x = m.x; d.y = m.y; d.z = m.z; o.position.set(m.x, m.y, m.z); }
+    if (m.t === "tampil") { o.visible = !!m.v; d.cc = m.v ? sk.cc[i] : false; }
+  });
+});
+
+// ===== DETEKSI SENTUH =====
+const gerakSkrip = gerak;
+gerak = (k, t, d) => {
+  gerakSkrip(k, t, d);
+  if (!sk || d.x !== undefined || !$("bengkel")) return;
+  const p = sk.diri = k.g.position;
+  for (const n of sk.pantau) {
+    const kena = sk.parts.some(a => a.n === n && Math.abs(p.x - a.x) < a.sx / 2 + 1 && Math.abs(p.z - a.z) < a.sz / 2 + 1
+      && p.y < a.y + a.sy / 2 + .5 && p.y > a.y - a.sy / 2 - 5);
+    if (kena && !sk.nempel.has(n)) sk.bingkai.contentWindow.postMessage({ sentuh: n }, "*");
+    kena ? sk.nempel.add(n) : sk.nempel.delete(n);
+  }
+};
+setInterval(() => { if (sk && !$("bengkel")) hentikanSkrip(); }, 500);
+
+// ===== SCRIPT DI GAME PUBLISH =====
+const adeganSkrip = adeganBaru;
+adeganBaru = () => (sceneSk = adeganSkrip());
+const mainSkrip = mainkan;
+mainkan = async (id, p) => {
+  await mainSkrip(id, p);
+  if (!$("bengkel") || document.querySelector("#bengkel .atas")) return;
+  const parts = p.parts || [], awal = p.setelan && p.setelan.void ? 0 : 1;
+  const mesh = sceneSk.children.filter(c => c.isMesh).slice(awal, awal + parts.length);
+  db.ref("skripPeta/" + id).get().then(s => {
+    if (s.val() && s.val().s && $("bengkel")) mulaiSkrip(s.val().s, parts, mesh, () => {});
+  }).catch(salah);
+};
+
+          
