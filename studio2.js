@@ -1347,3 +1347,32 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 #bengkel div[style*="z-index: 60"]{grid-auto-rows:max-content}
 #bengkel div[style*="font-size: 13px"]{min-height:90px;background:#0006;border-radius:8px;padding:4px 8px}
 </style>`);        
+// ===== PERBAIKAN GEMINI: BATAS WAKTU + HITUNG DETIK =====
+tanyaGemini = async (key, isi) => {
+  const badan = JSON.stringify({ system_instruction: { parts: [{ text: ATURAN_CHAT }] }, contents: isi, generationConfig: { responseMimeType: "application/json" } });
+  let galat = "";
+  for (const model of ["gemini-3.5-flash-lite", "gemini-3.8-flash"]) {
+    const stop = new AbortController();
+    let detik = 0;
+    const jam = setInterval(() => {
+      const b = [...document.querySelectorAll("#bengkel button")].find(x => x.textContent.startsWith("AI "));
+      if (b) b.textContent = "AI " + model + " bekerja... " + (++detik) + " detik";
+      if (detik >= 60) stop.abort();
+    }, 1000);
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST", signal: stop.signal,
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: badan
+      });
+      const h = await r.json();
+      if (!r.ok) throw Error(r.status + " " + (h.error?.message || "Gemini error"));
+      const t = h.candidates[0].content.parts.map(p => p.text || "").join("");
+      return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+    } catch (e) {
+      galat = model + ": " + (e.name === "AbortError" ? "tidak membalas 60 detik" : e.message);
+    } finally {
+      clearInterval(jam);
+    }
+  }
+  throw Error(galat);
+};
