@@ -1144,5 +1144,135 @@ mainkan = async (id, p) => {
     if (s.val() && s.val().s && $("bengkel")) mulaiSkrip(s.val().s, parts, mesh, () => {});
   }).catch(salah);
 };
+// ===================== TAHAP 3 + 4 - AI, STARTERGUI, STARTERPACK =====================
+let guiSet = null, guiWaktu = 0;
 
+const kotakPanel = () => {
+  const w = el("div");
+  w.style.cssText = "position:absolute;left:15%;top:8px;width:70%;max-height:92%;overflow:auto;background:#102638f7;padding:10px;border-radius:12px;display:grid;gap:6px;z-index:60";
+  $("bengkel").append(w);
+  return w;
+};
+
+// simpan, tutup editor, ubah data, lalu buka lagi
+async function ubahMap(id, ubah) {
+  await [...document.querySelector("#bengkel .atas").children].find(b => b.textContent === "✕").onclick();
+  try { await ubah(); pesan("Berhasil"); } catch (e) { salah(e); }
+  await bukaStudio(id);
+}
+
+// ===== TAHAP 3: AI GEMINI (tanpa API key) =====
+const ATURAN_AI = `Kamu pembuat map game 3D. Balas HANYA JSON tanpa penjelasan:
+{"parts":[{"nama":"Lantai","bentuk":"kotak","x":0,"y":0.5,"z":0,"sx":8,"sy":1,"sz":8,"warna":"#ff0000","cc":true}],"script":[{"nama":"Lava","kode":"game.sentuh('Lava',()=>game.respawn())"}]}
+x dan z antara -90 sampai 90, y adalah titik tengah part, maksimal 100 part. Lompatan pemain paling tinggi 3 dan paling jauh 6. bentuk "spawn" untuk titik awal.
+Script memakai JavaScript: print(teks), game.pesan(teks), game.sentuh(nama,fn), game.warna(nama,hex), game.hilang(nama), game.muncul(nama), game.pindah(nama,x,y,z), game.respawn(), game.tiap(detik,fn), game.tunggu(detik,fn).
+Permintaan: `;
+
+async function terapkanAI(id, teks) {
+  const hasil = JSON.parse(teks.slice(teks.indexOf("{"), teks.lastIndexOf("}") + 1));
+  const angka = (v, min, maks, ganti) => Number.isFinite(+v) ? Math.max(min, Math.min(maks, +v)) : ganti;
+  const parts = (hasil.parts || []).slice(0, 100).map(a => ({
+    ...partBaru(JENIS_PART.includes(a.bentuk) ? a.bentuk : "kotak"),
+    n: String(a.nama || "Part").slice(0, 30),
+    x: angka(a.x, -100, 100, 0), y: angka(a.y, -50, 200, 1), z: angka(a.z, -100, 100, 0),
+    sx: angka(a.sx, .5, 100, 4), sy: angka(a.sy, .5, 100, 1), sz: angka(a.sz, .5, 100, 4),
+    w: /^#[0-9a-f]{6}$/i.test(a.warna) ? a.warna : "#a3a2a5", cc: a.cc !== false
+  }));
+  const skrip = (hasil.script || []).slice(0, 10).map(a => ({ n: String(a.nama || "Script").slice(0, 30), f: "ServerScriptService", k: String(a.kode || "") }));
+  if (!parts.length && !skrip.length) throw Error("Jawaban AI kosong");
+  await ubahMap(id, async () => {
+    const lama = (await akun("proyek/" + id).get()).val() || { nama: "Map AI", parts: [] };
+    await akun("proyek/" + id).set({ ...lama, parts: [...(lama.parts || []), ...parts], w: Date.now() });
+    if (skrip.length) {
+      const s = ((await db.ref("skripPeta/" + id).get()).val() || {}).s || [];
+      await db.ref("skripPeta/" + id).set({ d: uid, s: [...s, ...skrip] });
+    }
+  });
+}
+
+function panelAI(id) {
+  const w = kotakPanel(), kunci = el("input"), mau = el("textarea");
+  kunci.type = "password"; kunci.placeholder = "API key Gemini kamu";
+  kunci.value = localStorage.getItem("kunciGemini") || "";
+  mau.placeholder = "Mau buat apa? contoh: obby 10 lompatan dengan lava";
+
+  const tanya = model => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": kunci.value.trim() },
+    body: JSON.stringify({ contents: [{ parts: [{ text: ATURAN_AI + mau.value }] }], generationConfig: { responseMimeType: "application/json" } })
+  });
+
+  const buat = el("button", "✨ Buat", "utama", async () => {
+    if (!kunci.value.trim() || !mau.value.trim()) return pesan("Isi API key dan idemu dulu");
+    localStorage.setItem("kunciGemini", kunci.value.trim());
+    buat.disabled = true; buat.textContent = "Gemini sedang membuat...";
+    try {
+      let r = await tanya("gemini-3.8-flash");
+      if ([404, 429, 503].includes(r.status)) r = await tanya("gemini-3.5-flash-lite");
+      const h = await r.json();
+      if (!r.ok) throw Error(r.status === 429 ? "Batas gratis habis, coba lagi nanti" : h.error?.message || "Gemini error");
+      await terapkanAI(id, h.candidates[0].content.parts.map(p => p.text || "").join(""));
+    } catch (e) {
+      pesan(String(e.message).slice(0, 80));
+      buat.disabled = false; buat.textContent = "✨ Buat";
+    }
+  });
+
+  w.append(el("h3", "✨ Buat pakai Gemini"), kunci,
+    el("button", "Ambil API key", "", () => window.open("https://aistudio.google.com/apikey", "_blank")),
+    mau, buat,
+    el("button", "Hapus API key", "", () => { localStorage.removeItem("kunciGemini"); kunci.value = ""; }),
+    el("button", "Tutup", "", () => w.remove()));
+}
+
+// ===== TAHAP 4: PANEL STARTERGUI + STARTERPACK =====
+function panelGui(id) {
+  const w = kotakPanel(), gui = [...(guiSet.gui || [])];
+  const isian = (ket, nilai) => { const i = el("input"); i.placeholder = ket; i.value = nilai || ""; return i; };
+  const nm = isian("Nama (contoh: Tombol1)"), tx = isian("Tulisan"), x = isian("Posisi X 0-100", "50"), y = isian("Posisi Y 0-100", "20");
+  const warna = el("input"); warna.type = "color"; warna.value = "#0a84ff";
+  const simpanGui = baru => ubahMap(id, () => akun("setelan/" + id).update(baru));
+  const tambah = tombol => () => {
+    if (!nm.value.trim()) return pesan("Isi nama dulu");
+    simpanGui({ gui: [...gui, { n: nm.value.trim().slice(0, 20), t: tx.value.slice(0, 40), x: Math.max(0, Math.min(100, +x.value || 0)), y: Math.max(0, Math.min(100, +y.value || 0)), w: warna.value, b: tombol }] });
+  };
+  w.append(el("h3", "🖼 StarterGui"), nm, tx, x, y, warna,
+    el("button", "+ TextLabel", "", tambah(false)), el("button", "+ TextButton", "", tambah(true)),
+    ...gui.map((g, i) => el("button", "🗑 " + g.n, "", () => simpanGui({ gui: gui.filter((_, j) => j !== i) }))),
+    el("h3", "🎒 StarterPack"),
+    el("button", guiSet.pedang ? "Sword untuk semua: YA" : "Sword untuk semua: TIDAK", "utama", () => simpanGui({ pedang: !guiSet.pedang })),
+    el("button", "Tutup", "", () => w.remove()));
+}
+
+// ===== TOMBOL DI EDITOR =====
+const studioGui = bukaStudio;
+bukaStudio = async id => {
+  guiSet = (await akun("setelan/" + id).get()).val() || {};
+  await studioGui(id);
+  const atas = document.querySelector("#bengkel .atas");
+  if (atas) atas.append(el("button", "✨ AI", "", () => panelAI(id)), el("button", "🖼 GUI", "", () => panelGui(id)));
+};
+
+// ===== TAMPIL SAAT PLAY =====
+const mainGui = mainkan;
+mainkan = (id, p) => { guiSet = p.setelan || {}; return mainGui(id, p); };
+
+const gerakGui = gerak;
+gerak = (k, t, d) => {
+  gerakGui(k, t, d);
+  if (d.x !== undefined || !$("bengkel") || !guiSet) return;
+  guiWaktu = Date.now();
+  if (guiSet.pedang) swPunya = true;
+  if ($("guiMain") || !(guiSet.gui || []).length) return;
+  const lapis = el("div"); lapis.id = "guiMain";
+  for (const g of guiSet.gui) {
+    const e = el(g.b ? "button" : "div", g.t, "", g.b ? () => {
+      if (sk) sk.bingkai.contentWindow.postMessage({ sentuh: "gui:" + g.n }, "*");
+    } : null);
+    e.style.cssText = `position:absolute;left:${g.x}%;top:${g.y}%;transform:translate(-50%,-50%);background:${g.w};color:#fff;padding:8px 14px;border-radius:8px`;
+    lapis.append(e);
+  }
+  $("bengkel").append(lapis);
+};
+setInterval(() => { if ($("guiMain") && Date.now() - guiWaktu > 500) $("guiMain").remove(); }, 300);
           
