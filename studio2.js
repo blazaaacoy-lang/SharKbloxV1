@@ -1342,4 +1342,8 @@ gerak = (k, t, d) => {
   $("bengkel").append(lapis);
 };
 setInterval(() => { if ($("guiMain") && Date.now() - guiWaktu > 500) $("guiMain").remove(); }, 300);
-          
+// ===== PERBAIKAN KOTAK CHAT AI =====
+document.head.insertAdjacentHTML("beforeend", `<style>
+#bengkel div[style*="z-index: 60"]{grid-auto-rows:max-content}
+#bengkel div[style*="font-size: 13px"]{min-height:90px;background:#0006;border-radius:8px;padding:4px 8px}
+</style>`);        
