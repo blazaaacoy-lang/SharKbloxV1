@@ -1408,3 +1408,425 @@ tanyaGemini = async (key, isi) => {
   }
   throw Error(Object.entries(galat).map(([m, e]) => m.replace("gemini-", "") + ": " + e).join(" | "));
 };
+// ===================== SCRIPT SERBA BISA =====================
+let idMapSk = "", cepatSk = 1, lompatSk = 1, mobilSk = 0;
+
+const DASAR_SERBA = `
+const S = game.stat = SIMPANAN;
+const ubah = () => kirim({ t: "stat", v: S });
+game.jumlah = n => S[n] || 0;
+game.tambah = (n, j = 1) => { if (/roxut|card/i.test(n)) return print("Roxut dan Card tidak boleh"); S[n] = game.jumlah(n) + j; ubah(); };
+game.koin = j => game.tambah("Koin", j);
+game.beli = (harga, mata = "Koin") => { if (game.jumlah(mata) < harga) return false; game.tambah(mata, -harga); return true; };
+game.jual = (barang, harga) => { const n = game.jumlah(barang); if (n) { S[barang] = 0; game.koin(n * harga); } return n; };
+game.kecepatan = v => kirim({ t: "cepat", v });
+game.lompat = v => kirim({ t: "lompat", v });
+game.mobil = v => kirim({ t: "mobil", v });
+game.darah = v => kirim({ t: "darah", v });
+game.buat = (n, x, y, z, sx, sy, sz, w) => kirim({ t: "buat", n, x, y, z, sx, sy, sz, w });
+game.tombol = (label, f) => { daftar["btn:" + label] = [f]; kirim({ t: "tombol", v: label }); };
+game.hapusTombol = label => kirim({ t: "hapusTombol", v: label });
+ubah();`;
+
+const bacaSimpanan = () => { try { return JSON.parse(localStorage.getItem("skor_" + idMapSk)) || {}; } catch { return {}; } };
+
+const hentiAsli = hentikanSkrip;
+hentikanSkrip = () => {
+  if (sk) (sk.baru || []).forEach(m => m.parent && m.parent.remove(m));
+  ["statSk", "tombolSk"].forEach(x => { if ($(x)) $(x).remove(); });
+  cepatSk = lompatSk = 1; mobilSk = 0;
+  hentiAsli();
+};
+const mulaiSerba = mulaiSkrip;
+mulaiSkrip = (kode, parts, mesh, log) => {
+  const dasar = { n: "serba", k: "const SIMPANAN = " + JSON.stringify(bacaSimpanan()) + ";" + DASAR_SERBA };
+  mulaiSerba(kode.length ? [dasar, ...kode] : kode, parts, mesh, log);
+};
+
+const mainSerba = mainkan;
+mainkan = (id, p) => { idMapSk = id; return mainSerba(id, p); };
+const studioSerba = bukaStudio;
+bukaStudio = id => { idMapSk = id; return studioSerba(id); };
+
+addEventListener("message", e => {
+  if (!sk || e.source !== sk.bingkai.contentWindow || !$("bengkel")) return;
+  const m = e.data || {}, batas = (v, a, b) => Math.max(a, Math.min(b, +v || 0));
+  if (m.t === "cepat") cepatSk = batas(m.v, .2, 5);
+  if (m.t === "lompat") lompatSk = batas(m.v, .2, 5);
+  if (m.t === "mobil") mobilSk = m.v ? 1 : 0;
+  if (m.t === "darah") {
+    swHp = batas(swHp + (+m.v || 0), 0, 100); isiDarah();
+    if (!swHp) { swHp = 100; keSpawnSk(); isiDarah(); }
+  }
+  if (m.t === "stat") {
+    localStorage.setItem("skor_" + idMapSk, JSON.stringify(m.v));
+    if (!$("statSk")) {
+      const h = el("div"); h.id = "statSk";
+      h.style.cssText = "position:absolute;left:10px;top:70px;background:#000a;color:#fff;padding:6px 10px;border-radius:8px;white-space:pre";
+      $("bengkel").append(h);
+    }
+    $("statSk").textContent = Object.entries(m.v || {}).slice(0, 8).map(([n, j]) => n + ": " + j).join("\n");
+    $("statSk").classList.toggle("sembunyi", !$("statSk").textContent);
+  }
+  if (m.t === "tombol") {
+    if (!$("tombolSk")) {
+      const h = el("div"); h.id = "tombolSk";
+      h.style.cssText = "position:absolute;left:50%;transform:translateX(-50%);top:10px;display:flex;gap:6px";
+      $("bengkel").append(h);
+    }
+    const label = String(m.v).slice(0, 20);
+    if (![...$("tombolSk").children].some(b => b.textContent === label))
+      $("tombolSk").append(el("button", label, "utama", () => sk && sk.bingkai.contentWindow.postMessage({ sentuh: "btn:" + label }, "*")));
+  }
+  if (m.t === "hapusTombol" && $("tombolSk")) [...$("tombolSk").children].forEach(b => { if (b.textContent === String(m.v)) b.remove(); });
+  if (m.t === "buat") {
+    sk.baru = sk.baru || [];
+    if (sk.baru.length >= 200) return;
+    const d = { ...partBaru("kotak"), n: String(m.n || "Part").slice(0, 30), x: batas(m.x, -100, 100), y: batas(m.y, -50, 200), z: batas(m.z, -100, 100),
+      sx: batas(m.sx || 4, .5, 100), sy: batas(m.sy || 1, .5, 100), sz: batas(m.sz || 4, .5, 100), w: /^#[0-9a-f]{6}$/i.test(m.w) ? m.w : "#ffd54a", cc: true };
+    const o = new THREE.Mesh(geoPart(d.b), new THREE.MeshLambertMaterial({ color: d.w }));
+    o.userData = d; o.position.set(d.x, d.y, d.z); o.scale.set(d.sx, d.sy, d.sz);
+    ((sk.mesh[0] && sk.mesh[0].parent) || sceneSk).add(o);
+    sk.baru.push(o); sk.parts.push(d); sk.mesh.push(o); sk.cc.push(true);
+  }
+});
+
+// ===== KECEPATAN, LOMPAT, MOBIL =====
+function buatMobil() {
+  const g = new THREE.Group();
+  const kotak = (w, h, p, warna, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, p), new THREE.MeshLambertMaterial({ color: warna }));
+    m.position.set(x, y, z); g.add(m);
+  };
+  kotak(3.6, 1, 5.5, "#e53935", 0, 1.1, 0);
+  for (const x of [-1.9, 1.9]) for (const z of [-1.8, 1.8]) kotak(.5, 1.3, 1.3, "#222222", x, .65, z);
+  return g;
+}
+const gerakSerba = gerak;
+gerak = (k, t, d) => {
+  gerakSerba(k, t, d);
+  if (d.x === undefined) {
+    d.c = sk && mobilSk ? 1 : 0;
+    if (sk && $("bengkel")) {
+      const p = k.g.position, l = sk.lalu;
+      if (l && Math.abs(p.x - l.x) < 2 && Math.abs(p.z - l.z) < 2) {
+        const f = mobilSk ? Math.max(2.5, cepatSk) : cepatSk;
+        const x = p.x + (p.x - l.x) * (f - 1), z = p.z + (p.z - l.z) * (f - 1);
+        const tembok = sk.parts.some(a => a.cc && Math.abs(x - a.x) < a.sx / 2 + .7 && Math.abs(z - a.z) < a.sz / 2 + .7
+          && p.y < a.y + a.sy / 2 - .8 && p.y + 4.8 > a.y - a.sy / 2);
+        if (!tembok) { p.x = x; p.z = z; }
+        if (p.y > l.y && p.y - l.y < 2) p.y += (p.y - l.y) * (lompatSk - 1);
+      }
+      sk.lalu = p.clone();
+    }
+  }
+  if (d.c && !k.mobil) { k.mobil = buatMobil(); k.g.add(k.mobil); }
+  if (k.mobil) k.mobil.visible = !!d.c;
+};
+
+// ===== AI DIAJARI PERINTAH BARU =====
+const tanyaSerba = tanyaGemini;
+tanyaGemini = (key, isi) => {
+  isi[isi.length - 1].parts[0].text += `
+Perintah script tambahan: game.koin(jumlah), game.tambah(nama,jumlah), game.jumlah(nama), game.beli(harga) hasilnya true/false, game.jual(barang,hargaSatuan), game.kecepatan(kali), game.lompat(kali), game.mobil(true/false), game.darah(plusMinus), game.buat(nama,x,y,z,sx,sy,sz,warna), game.tombol(label,fn), game.hapusTombol(label). Stat tersimpan otomatis. Dilarang membuat Roxut atau Card. Gabungkan logika satu game dalam satu script.`;
+  return tanyaSerba(key, isi);
+};
+// ===================== SCRIPT PAKET 2 =====================
+const DASAR_2 = `
+const cmd = (t, o = {}) => kirim({ t, ...o });
+game.gerak = (n, x, y, z, s = 1) => cmd("geser", { n, x, y, z, s });
+game.putar = (n, v = 1) => cmd("putar", { n, v });
+game.ukuran = (n, x, y, z) => cmd("ukuran", { n, x, y, z });
+game.transparan = (n, v) => cmd("bening", { n, v });
+game.tembus = (n, v = true) => cmd("tembus", { n, v });
+game.langit = w => cmd("langit", { w });
+game.judul = v => cmd("judul", { v });
+game.bunyi = (dari = 600, ke = 900, lama = .3) => cmd("bunyi", { dari, ke, lama });
+game.besar = v => cmd("besar", { v });
+game.checkpoint = () => cmd("cp");
+game.acak = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+game.dekat = (n, label, f) => { daftar["dekat:" + n] = [f]; cmd("prompt", { n, label }); };
+game.npc = (n, x, z, laju = 6, sakit = 10, mati) => { daftar["mati:" + n] = mati ? [mati] : []; cmd("npc", { n, x, z, laju, sakit }); };
+game.hapusNpc = n => cmd("hapusNpc", { n });
+game.hitungMundur = (s, f) => { const j = setInterval(() => { game.judul("⏱ " + s); if (--s < 0) { clearInterval(j); if (f) f(); } }, 1000); };`;
+
+const mulai2 = mulaiSkrip;
+mulaiSkrip = (kode, parts, mesh, log) => mulai2(kode.length ? [{ n: "paket2", k: DASAR_2 }, ...kode] : kode, parts, mesh, log);
+
+const henti2 = hentikanSkrip;
+hentikanSkrip = () => {
+  if (sk && sk.langitAsli && sceneSk.background) sceneSk.background.copy(sk.langitAsli);
+  if (sk && sk.badan) sk.badan.scale.set(1, 1, 1);
+  if (sk) sk.mesh.forEach(o => { if (o) o.material.opacity = 1; });
+  ["promptSk", "judulSk"].forEach(x => { if ($(x)) $(x).remove(); });
+  henti2();
+};
+const spawn2 = keSpawnSk;
+keSpawnSk = () => sk.cp && sk.diri ? sk.diri.copy(sk.cp) : spawn2();
+const kirimSk = nama => sk && sk.bingkai.contentWindow.postMessage({ sentuh: nama }, "*");
+
+function buatNpc() {
+  const g = new THREE.Group();
+  const kotak = (w, h, p, warna, x, y) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, p), new THREE.MeshLambertMaterial({ color: warna }));
+    m.position.set(x, y, 0); g.add(m);
+  };
+  kotak(2, 2, 1, "#2e7d32", 0, 2.8); kotak(1.3, 1.3, 1.3, "#81c784", 0, 4.5);
+  kotak(.8, 1.8, .8, "#33475b", -.5, .9); kotak(.8, 1.8, .8, "#33475b", .5, .9);
+  return g;
+}
+
+addEventListener("message", e => {
+  if (!sk || e.source !== sk.bingkai.contentWindow || !$("bengkel")) return;
+  const m = e.data || {}, n = String(m.n || ""), batas = (v, a, b) => Math.max(a, Math.min(b, +v || 0));
+  const semua = f => sk.parts.forEach((d, i) => { if (d.n === n && sk.mesh[i]) f(d, sk.mesh[i], i); });
+  sk.anim = sk.anim || []; sk.npc = sk.npc || {}; sk.prompt = sk.prompt || {};
+  if (m.t === "geser") semua((d, o) => sk.anim.push({ d, o, dari: o.position.clone(), ke: new THREE.Vector3(batas(m.x, -200, 200), batas(m.y, -50, 300), batas(m.z, -200, 200)), lama: batas(m.s, .1, 60) * 1000, mulai: performance.now() }));
+  if (m.t === "putar") semua((d, o) => o.userData.laju = batas(m.v, -10, 10));
+  if (m.t === "ukuran") semua((d, o) => { d.sx = batas(m.x, .5, 200); d.sy = batas(m.y, .5, 100); d.sz = batas(m.z, .5, 200); o.scale.set(d.sx, d.sy, d.sz); });
+  if (m.t === "bening") semua((d, o) => { o.material.transparent = true; o.material.opacity = 1 - batas(m.v, 0, 1); });
+  if (m.t === "tembus") semua((d, o, i) => d.cc = m.v ? false : sk.cc[i]);
+  if (m.t === "langit" && /^#[0-9a-f]{6}$/i.test(m.w) && sceneSk.background) {
+    sk.langitAsli = sk.langitAsli || sceneSk.background.clone(); sceneSk.background.set(m.w);
+  }
+  if (m.t === "judul") {
+    if (!$("judulSk")) {
+      const h = el("div"); h.id = "judulSk";
+      h.style.cssText = "position:absolute;left:0;right:0;top:28%;text-align:center;font-size:28px;font-weight:bold;color:#fff;text-shadow:0 2px 6px #000;pointer-events:none";
+      $("bengkel").append(h);
+    }
+    $("judulSk").textContent = String(m.v).slice(0, 60);
+    clearTimeout(sk.jamJudul); sk.jamJudul = setTimeout(() => { if ($("judulSk")) $("judulSk").remove(); }, 2500);
+  }
+  if (m.t === "bunyi" && typeof bunyi === "function") bunyi(batas(m.dari, 50, 3000), batas(m.ke, 50, 3000), batas(m.lama, .05, 2), "triangle", .15);
+  if (m.t === "besar" && sk.badan) sk.badan.scale.setScalar(batas(m.v, .3, 4));
+  if (m.t === "cp" && sk.diri) sk.cp = sk.diri.clone();
+  if (m.t === "prompt") sk.prompt[n] = String(m.label || "Tekan").slice(0, 20);
+  if (m.t === "hapusNpc" || m.t === "npc") { if (sk.npc[n]) { sk.npc[n].o.parent.remove(sk.npc[n].o); delete sk.npc[n]; } }
+  if (m.t === "npc" && Object.keys(sk.npc).length < 20) {
+    const o = buatNpc(); o.position.set(batas(m.x, -100, 100), 0, batas(m.z, -100, 100));
+    sceneSk.add(o); (sk.baru = sk.baru || []).push(o);
+    sk.npc[n] = { o, laju: batas(m.laju, 1, 20), sakit: batas(m.sakit, 0, 50), nyawa: 3, jeda: 0 };
+  }
+});
+
+// ===== JALAN TIAP FRAME =====
+const gerak2 = gerak;
+gerak = (k, t, d) => {
+  gerak2(k, t, d);
+  if (!sk || d.x !== undefined || !$("bengkel")) return;
+  const dt = Math.min((t - (sk.t || t)) / 1000, .05); sk.t = t;
+  sk.badan = k.g; sk.diri = k.g.position;
+  const p = sk.diri;
+  sk.anim = (sk.anim || []).filter(a => {
+    const f = Math.min((performance.now() - a.mulai) / a.lama, 1);
+    a.o.position.lerpVectors(a.dari, a.ke, f);
+    a.d.x = a.o.position.x; a.d.y = a.o.position.y; a.d.z = a.o.position.z;
+    return f < 1;
+  });
+  sk.mesh.forEach(o => { if (o && o.userData.laju) o.rotation.y += o.userData.laju * dt; });
+
+  const tebas = sk.tebas !== undefined && sk.tebas !== swTebas; sk.tebas = swTebas;
+  for (const [n, z] of Object.entries(sk.npc || {})) {
+    const dx = p.x - z.o.position.x, dz = p.z - z.o.position.z, jarak = Math.hypot(dx, dz);
+    if (jarak > 2 && jarak < 60) { z.o.position.x += dx / jarak * z.laju * dt; z.o.position.z += dz / jarak * z.laju * dt; z.o.rotation.y = Math.atan2(dx, dz); }
+    if (jarak <= 2.5 && Math.abs(p.y - z.o.position.y) < 4 && t > z.jeda) {
+      z.jeda = t + 1000;
+      swHp = Math.max(0, swHp - z.sakit);
+      if (!swHp) { swHp = 100; keSpawnSk(); }
+      isiDarah();
+    }
+    if (tebas && jarak < 6 && --z.nyawa <= 0) { z.o.parent.remove(z.o); delete sk.npc[n]; kirimSk("mati:" + n); }
+  }
+
+  const dekat = Object.keys(sk.prompt || {}).find(n => sk.parts.some(a => a.n === n && Math.hypot(p.x - a.x, p.z - a.z) < Math.max(a.sx, a.sz) / 2 + 3 && Math.abs(p.y - a.y) < a.sy / 2 + 6));
+  if ($("promptSk") && $("promptSk").dataset.n !== dekat) $("promptSk").remove();
+  if (dekat && !$("promptSk")) {
+    const b = el("button", sk.prompt[dekat], "utama", () => kirimSk("dekat:" + dekat));
+    b.id = "promptSk"; b.dataset.n = dekat;
+    b.style.cssText = "position:absolute;left:50%;transform:translateX(-50%);bottom:140px";
+    $("bengkel").append(b);
+  }
+};
+
+// ===== AI DIAJARI PAKET 2 =====
+const tanya2 = tanyaGemini;
+tanyaGemini = (key, isi) => {
+  isi[isi.length - 1].parts[0].text += `
+Perintah lain: game.gerak(nama,x,y,z,detik) geser halus, game.putar(nama,laju), game.ukuran(nama,x,y,z), game.transparan(nama,0sampai1), game.tembus(nama,true), game.langit(hex), game.judul(teks), game.bunyi(dari,ke,detik), game.besar(kali) ukuran pemain, game.checkpoint(), game.acak(a,b), game.dekat(namaPart,label,fn) tombol muncul saat dekat, game.npc(nama,x,z,laju,sakit,saatMati) musuh pengejar yang mati setelah 3 tebasan, game.hapusNpc(nama), game.hitungMundur(detik,fn). Sword diberikan dengan game.sword().`;
+  return tanya2(key, isi);
+};
+// ===================== SCRIPT PAKET 3: GLOBAL SERVER =====================
+const DASAR_3 = `
+let G = {}; const pantau = {};
+const c3 = (t, o = {}) => kirim({ t, ...o });
+game.saya = NAMA;
+game.set = (k, v) => { G[k] = v; c3("set", { k, v }); };
+game.get = (k, awal = null) => k in G ? G[k] : awal;
+game.saatBerubah = (k, f) => { pantau[k] = f; };
+game.klaim = n => { const k = "base:" + n; if (G[k] && G[k] !== game.saya) return false; game.set(k, game.saya); return true; };
+game.pemilik = n => game.get("base:" + n);
+game.umumkan = v => c3("set", { k: "umum", v: game.saya + ": " + v });
+game.papan = stat => game.tiap(3, () => { c3("set", { k: "skor:" + game.saya, v: game.jumlah(stat) }); c3("papan"); });
+game.taruh = w => c3("taruh", { w });
+game.hapusBlok = () => c3("hapusBlok");
+game.firstPerson = v => c3("fp", { v });
+game.duduk = v => c3("duduk", { v });
+game.spawnDi = n => c3("spawnDi", { n });
+game.tulisan = (n, v) => c3("tulisan", { n, v });
+game.teks = (id, v, x = 50, y = 15, w = "#ffffff") => c3("teks", { id, v, x, y, w });
+game.teksJalan = v => c3("jalan", { v });
+addEventListener("message", e => {
+  if (!e.data.global) return;
+  const lama = G; G = e.data.global;
+  for (const k in pantau) if (lama[k] !== G[k]) pantau[k](G[k]);
+});
+c3("gabung");`;
+
+const mulai3 = mulaiSkrip;
+mulaiSkrip = (kode, parts, mesh, log) => mulai3(kode.length ? [{ n: "paket3", k: "const NAMA = " + JSON.stringify(saya.display || nama) + ";" + DASAR_3 }, ...kode] : kode, parts, mesh, log);
+
+const henti3 = hentikanSkrip;
+hentikanSkrip = () => {
+  if (sk) {
+    if (sk.refG) { sk.refG.off(); sk.refG.child(uid).remove(); }
+    if (sk.badan) sk.badan.visible = true;
+    Object.values(sk.blok || {}).forEach(o => o.parent && o.parent.remove(o));
+  }
+  if (sceneSk) sceneSk.onBeforeRender = () => {};
+  ["teksSk", "papanSk"].forEach(x => { if ($(x)) $(x).remove(); });
+  henti3();
+};
+
+function lapisTeks() {
+  if (!$("teksSk")) {
+    const h = el("div"); h.id = "teksSk";
+    h.style.cssText = "position:absolute;inset:0;overflow:hidden;pointer-events:none";
+    $("bengkel").append(h);
+  }
+  return $("teksSk");
+}
+function spriteTeks(teks) {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 96;
+  const x = c.getContext("2d");
+  x.font = "bold 48px sans-serif"; x.textAlign = "center"; x.lineWidth = 8; x.strokeStyle = "#000"; x.fillStyle = "#fff";
+  x.strokeText(teks, 256, 64); x.fillText(teks, 256, 64);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c) }));
+  s.scale.set(12, 2.25, 1);
+  return s;
+}
+
+// ===== SINKRON SEMUA PEMAIN =====
+function gabungServer() {
+  const s = sk;
+  s.refG = db.ref("dunia/peta_" + idMapSk + "_g");
+  s.refG.child(uid).onDisconnect().remove();
+  s.blok = {};
+  s.refG.on("value", snap => {
+    if (sk !== s) return;
+    const semua = {};
+    Object.values(snap.val() || {}).forEach(o => Object.entries(o).forEach(([k, d]) => { if (!semua[k] || d.w > semua[k].w) semua[k] = d; }));
+    const G = {};
+    for (const [k, d] of Object.entries(semua)) G[k] = d.v;
+    s.G = G;
+    s.bingkai.contentWindow.postMessage({ global: G }, "*");
+    // blok buatan pemain
+    for (const [k, v] of Object.entries(G)) {
+      if (!k.startsWith("blok_") || s.blok[k] || !Array.isArray(v) || !v.slice(0, 3).every(Number.isFinite)) continue;
+      const d = { ...partBaru("kotak"), n: "Blok", x: v[0], y: v[1], z: v[2], sx: 4, sy: 4, sz: 4, cc: true, w: /^#[0-9a-f]{6}$/i.test(v[3]) ? v[3] : "#ffb300" };
+      const o = new THREE.Mesh(geoPart(d.b), new THREE.MeshLambertMaterial({ color: d.w }));
+      o.position.set(d.x, d.y, d.z); o.scale.set(4, 4, 4); o.userData = d;
+      ((s.mesh[0] && s.mesh[0].parent) || sceneSk).add(o);
+      s.blok[k] = o; s.parts.push(d); s.mesh.push(o); s.cc.push(true);
+    }
+    for (const k in s.blok) if (!(k in G)) {
+      const o = s.blok[k], i = s.mesh.indexOf(o);
+      o.parent.remove(o); s.parts.splice(i, 1); s.mesh.splice(i, 1); s.cc.splice(i, 1); delete s.blok[k];
+    }
+  }, salah);
+}
+const tulisG = (k, v) => sk.refG && sk.refG.child(uid).child(String(k).replace(/[.#$\[\]\/]/g, "_").slice(0, 60))
+  .set({ v: typeof v === "string" ? v.slice(0, 80) : v, w: firebase.database.ServerValue.TIMESTAMP }).catch(salah);
+
+addEventListener("message", e => {
+  if (!sk || e.source !== sk.bingkai.contentWindow || !$("bengkel")) return;
+  const m = e.data || {}, teks = String(m.v ?? "").slice(0, 60);
+  if (m.t === "gabung" && !sk.refG) gabungServer();
+  if (m.t === "set" && ["string", "number", "boolean"].includes(typeof m.v)) tulisG(m.k, m.v);
+  if (m.t === "taruh" && sk.diri && sk.refG) {
+    const a = sk.arah || 0, p = sk.diri, bulat = v => Math.round(v / 4) * 4;
+    sk.nBlok = ((sk.nBlok || 0) + 1) % 50;
+    tulisG("blok_" + uid + "_" + sk.nBlok, [bulat(p.x + Math.sin(a) * 5), Math.max(0, bulat(p.y)) + 2, bulat(p.z + Math.cos(a) * 5), String(m.w || "#ffb300")]);
+  }
+  if (m.t === "hapusBlok" && sk.refG) Object.keys(sk.blok).filter(k => k.startsWith("blok_" + uid)).forEach(k => sk.refG.child(uid).child(k).remove());
+  if (m.t === "fp") sk.fp = !!m.v;
+  if (m.t === "duduk") sk.duduk = !!m.v;
+  if (m.t === "spawnDi") {
+    const a = sk.parts.find(d => d.n === String(m.n));
+    if (a && sk.diri) { sk.diri.set(a.x, a.y + a.sy / 2 + .1, a.z); sk.cp = sk.diri.clone(); }
+  }
+  if (m.t === "tulisan") {
+    sk.label = sk.label || {};
+    const n = String(m.n);
+    if (sk.label[n]) sk.label[n].parent.remove(sk.label[n]);
+    const s = sk.label[n] = spriteTeks(teks);
+    sceneSk.add(s); (sk.baru = sk.baru || []).push(s);
+  }
+  if (m.t === "teks") {
+    const id = "t_" + String(m.id).slice(0, 20), lapis = lapisTeks();
+    let x = [...lapis.children].find(c => c.dataset.id === id);
+    if (!x) { x = el("div"); x.dataset.id = id; lapis.append(x); }
+    x.textContent = teks;
+    x.style.cssText = `position:absolute;left:${+m.x || 0}%;top:${+m.y || 0}%;transform:translate(-50%,-50%);font-weight:bold;text-shadow:0 1px 4px #000;color:${/^#[0-9a-f]{6}$/i.test(m.w) ? m.w : "#ffffff"}`;
+  }
+  if (m.t === "jalan") {
+    const x = el("div", teks);
+    x.style.cssText = "position:absolute;top:58px;white-space:nowrap;font-weight:bold;font-size:18px;color:#ffd54a;text-shadow:0 1px 4px #000";
+    lapisTeks().append(x);
+    x.animate([{ left: "100%" }, { left: "-60%" }], { duration: 9000 }).onfinish = () => x.remove();
+  }
+  if (m.t === "papan" && sk.G) {
+    if (!$("papanSk")) {
+      const h = el("div"); h.id = "papanSk";
+      h.style.cssText = "position:absolute;right:10px;top:60px;background:#000a;color:#fff;padding:6px 10px;border-radius:8px;white-space:pre;font-size:12px";
+      $("bengkel").append(h);
+    }
+    $("papanSk").textContent = "🏆 Papan Skor\n" + Object.entries(sk.G).filter(([k]) => k.startsWith("skor:"))
+      .sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => k.slice(5) + ": " + v).join("\n");
+  }
+});
+
+// ===== DUDUK, FIRST PERSON, TULISAN, PENGUMUMAN =====
+const gerak3 = gerak;
+gerak = (k, t, d) => {
+  if (d.x === undefined) d.q = sk && sk.duduk ? 1 : 0;
+  gerak3(k, t, d);
+  if (d.q && !d.j) { k.kaki.forEach(a => a.rotation.x = -1.57); k.b.position.y = -1.2; }
+  if (!sk || d.x !== undefined || !$("bengkel")) return;
+  if (!d.u) sk.arah = k.g.rotation.y;
+  if (d.j) sk.duduk = false;
+  k.g.visible = !sk.fp;
+  for (const [n, s] of Object.entries(sk.label || {})) {
+    const a = sk.parts.find(x => x.n === n);
+    if (a) s.position.set(a.x, a.y + a.sy / 2 + 2, a.z);
+  }
+  if (sk.G && sk.G.umum && sk.G.umum !== sk.umum) {
+    sk.umum = sk.G.umum;
+    pesan("📢 " + String(sk.umum).slice(0, 80));
+  }
+  sceneSk.onBeforeRender = (r, sc, kam) => {
+    if (!sk || !sk.fp) return;
+    const p = k.g.position, a = Math.atan2(kam.position.x - p.x, kam.position.z - p.z);
+    kam.position.set(p.x, p.y + 4.8, p.z);
+    kam.lookAt(p.x - Math.sin(a) * 10, p.y + 4.3, p.z - Math.cos(a) * 10);
+    kam.updateMatrixWorld();
+  };
+};
+
+// ===== AI DIAJARI PAKET 3 =====
+const tanya3 = tanyaGemini;
+tanyaGemini = (key, isi) => {
+  isi[isi.length - 1].parts[0].text += `
+Perintah global (terlihat semua pemain): game.set(kunci,nilai), game.get(kunci,awal), game.saatBerubah(kunci,fn), game.klaim(namaBase) hasil true/false, game.pemilik(namaBase), game.umumkan(teks), game.papan(namaStat) papan skor, game.taruh(hex) taruh blok di depan, game.hapusBlok(), game.saya nama pemain. Lainnya: game.firstPerson(true), game.duduk(true), game.spawnDi(namaPart), game.tulisan(namaPart,teks), game.teks(id,teks,x,y,hex), game.teksJalan(teks).`;
+  return tanya3(key, isi);
+};
