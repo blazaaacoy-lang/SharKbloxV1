@@ -1215,17 +1215,21 @@ async function pakaiHasil(id, hasil) {
   await tulisMap(id, proyek, ganti && baru.length ? baru : [...parts, ...baru], skripBaru);
 }
 
+document.head.insertAdjacentHTML("beforeend", "<style>#pesan{z-index:99!important}</style>");
+
 function panelAI(id) {
   const w = kotakPanel(), kunci = el("input"), isiChat = el("div"), ketik = el("input");
   const riwayat = riwayatAI[id] = riwayatAI[id] || [];
   kunci.type = "password"; kunci.placeholder = "API key Gemini kamu";
   kunci.value = localStorage.getItem("kunciGemini") || "";
-  ketik.placeholder = "Tulis pesan ke AI"; 
+  ketik.placeholder = "Tulis pesan ke AI";
   isiChat.style.cssText = "max-height:150px;overflow:auto;font-size:13px";
   const tampilChat = () => {
     isiChat.replaceChildren(...riwayat.map(m => el("p", (m.role === "user" ? "Kamu: " : "🤖 ") + m.teks)));
     isiChat.scrollTop = isiChat.scrollHeight;
   };
+  const catat = teks => { riwayat.push({ role: "model", teks }); tampilChat(); };
+
   const kirim = el("button", "Kirim", "utama", async () => {
     const teks = ketik.value.trim(), key = kunci.value.trim();
     if (!key || !teks) return pesan("Isi API key dan pesan dulu");
@@ -1237,16 +1241,24 @@ function panelAI(id) {
       const map = JSON.stringify({ parts: parts.slice(0, 150).map((d, no) => ({ no, nama: d.n, bentuk: d.b, x: d.x, y: d.y, z: d.z, sx: d.sx, sy: d.sy, sz: d.sz, warna: d.w, cc: d.cc })), script: s.map(x => ({ nama: x.n, kode: x.k })) });
       const isi = riwayat.slice(-9).map(m => ({ role: m.role, parts: [{ text: m.teks }] }));
       while (isi[0].role !== "user") isi.shift();
-      isi[isi.length - 1].parts[0].text = "Isi map sekarang: " + map + "\nPesan: " + teks;
+      isi[isi.length - 1].parts[0].text = "Isi map sekarang: " + map + "\nPesan: " + teks +
+        "\n(Kalau ini permintaan membuat atau mengubah, isi parts SEKARANG di balasan ini. Jangan hanya berjanji.)";
       const hasil = await tanyaGemini(key, isi);
-      riwayat.push({ role: "model", teks: String(hasil.pesan || "Selesai").slice(0, 500) }); tampilChat();
-      if (hasil.aksi === "tambah" || hasil.aksi === "ganti") {
+      catat(String(hasil.pesan || "Selesai").slice(0, 500));
+      const jumlah = (hasil.parts || []).length;
+      if (jumlah || (hasil.script || []).length) {
         await pakaiHasil(id, hasil);
-        return panelAI(id);
+        const total = (await bacaMap(id)).parts.length;
+        catat("✅ AI mengirim " + jumlah + " part. Total part di map: " + total);
+        return pesan("Diterapkan: " + jumlah + " part");
       }
-    } catch (e) { pesan(String(e.message).slice(0, 80)); }
+      catat("⚠️ Tidak ada part yang dikirim, jadi map tidak berubah.");
+    } catch (e) {
+      catat("❌ Gagal: " + String(e.message).slice(0, 150));
+    }
     kirim.disabled = false; kirim.textContent = "Kirim";
   });
+
   w.append(el("h3", "✨ Chat AI"), kunci,
     el("button", "Ambil API key", "", () => window.open("https://aistudio.google.com/apikey", "_blank")),
     isiChat, ketik, kirim,
