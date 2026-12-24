@@ -1884,3 +1884,110 @@ tanyaGemini = async (key, isi) => {
   }
   throw Error(galat);
 };
+// ===================== GENERATOR OBBY 100 STAGE + CHECKPOINT =====================
+const PELANGI = ["#ff3b30", "#ff9500", "#ffd60a", "#34c759", "#00c7ff", "#0a5cff", "#bf5af2"];
+
+function buatObby100() {
+  const parts = [], Y = 30;
+  const tambah = (n, x, y, z, sx, sy, sz, w, cc = true, b = "kotak") =>
+    parts.push({ ...partBaru(b), n, x, y, z, sx, sy, sz, w, cc });
+  tambah("spawn", 0, Y + .75, 0, 4, .5, 4, "#ffffff", true, "spawn");
+  for (let i = 0; i < 100; i++) {
+    const baris = Math.floor(i / 10), kol = i % 10, arah = baris % 2 ? -1 : 1;
+    const x0 = (arah > 0 ? kol : 10 - kol) * 36, z = baris * 36, warna = PELANGI[i % 7];
+    const pijak = (u, y, dz, sx, sz, w = warna, n = "S" + (i + 1)) => tambah(n, x0 + arah * u, y, z + dz, sx, 1, sz, w);
+    tambah("CP" + i, x0, Y, z, 6, 1, 8, "#ffffff");
+    if (i % 5 === 0) {
+      for (const s of [-5, 5]) tambah("Tiang", x0, Y + 4, z + s, 1, 9, 1, warna, false);
+      tambah("Gerbang", x0, Y + 9, z, 1, 1, 11, PELANGI[(i + 3) % 7], false);
+    }
+    const jenis = i % 6;
+    if (jenis === 0) [6.5, 11, 15.5, 20, 24.5, 29].forEach((u, k) => pijak(u, Y, k % 2 ? 2.5 : -2.5, 3, 3, PELANGI[k]));
+    if (jenis === 1) for (let k = 0; k < 10; k++) pijak(4.5 + k * 3, Y + Math.min(k, 9 - k) * .7, 0, 3, 5, PELANGI[k % 7]);
+    if (jenis === 2) {
+      pijak(18, Y, 0, 30, 6);
+      [9, 15, 21, 27].forEach(u => tambah("Lava", x0 + arah * u, Y + 1, z, 1, 1, 6, "#ff1500", false));
+    }
+    if (jenis === 3) { pijak(7.5, Y, 0, 9, 1.5); pijak(16.5, Y, 1.2, 9, 1.5, PELANGI[(i + 2) % 7]); pijak(27, Y, 0, 12, 1.5); }
+    if (jenis === 4) [0, 1, 2, 1, 0, 1, 0].forEach((h, k) => pijak(6 + k * 4, Y + h, 0, 2.5, 2.5, PELANGI[k]));
+    if (jenis === 5) for (let k = 0; k < 8; k++) pijak(5.5 + k * 3.6, Y, Math.sin(k / 7 * Math.PI) * 7, 2.8, 2.8, PELANGI[k % 7]);
+    if (kol === 9 && i < 99) tambah("Belok", x0 + arah * 36, Y, z + 18, 6, 1, 36, "#cfd8dc");
+  }
+  tambah("CP100", 0, Y, 324, 12, 1, 12, "#ffd700");
+  return parts;
+}
+
+// ===== TOMBOL DI EDITOR =====
+let dataObby = [], cpObby = null, tahanObby = null;
+const muatObby = parts => { dataObby = parts.filter(d => /^(CP\d+|Lava.*)$/i.test(d.n)); cpObby = tahanObby = null; };
+
+const studioObby = bukaStudio;
+bukaStudio = async id => {
+  await studioObby(id);
+  const atas = document.querySelector("#bengkel .atas");
+  if (!atas) return;
+  const play = [...atas.children].find(b => b.textContent === "▶ Play"), main = play.onclick;
+  play.onclick = async () => { muatObby(((await akun("proyek/" + id).get()).val() || {}).parts || []); main(); };
+  let yakin = false;
+  atas.append(el("button", "🌈 Obby 100", "", e => {
+    if (!yakin) { yakin = true; e.target.textContent = "Ganti isi map? Tekan lagi"; return; }
+    ubahMap(id, async () => {
+      await akun("proyek/" + id).set({ nama: "Obby Pelangi 100 Stage", parts: buatObby100(), w: Date.now() });
+      await akun("setelan/" + id).update({ void: true, langit: "#8fd3ff" });
+      await db.ref("skripPeta/" + id).set({ d: uid, s: [] });
+    });
+  }));
+};
+const mainObby = mainkan;
+mainkan = (id, p) => { muatObby(p.parts || []); return mainObby(id, p); };
+
+// ===== CHECKPOINT, LAVA, JATUH =====
+const gerakObby = gerak;
+gerak = (k, t, d) => {
+  gerakObby(k, t, d);
+  const atas = document.querySelector("#bengkel .atas");
+  if (d.x !== undefined || !$("bengkel") || (atas && !atas.classList.contains("sembunyi"))) return;
+  const p = k.g.position;
+  if (tahanObby) { // dudukkan pemain di checkpoint sampai mendarat
+    const { c, top, set } = tahanObby;
+    if (Math.abs(p.y - top) < .01) tahanObby = null;
+    else {
+      const turun = Math.max(.1, set - p.y);
+      p.set(c.x, top + turun * .9, c.z); tahanObby.set = p.y;
+    }
+    return;
+  }
+  let kena = false;
+  for (const a of dataObby) {
+    if (Math.abs(p.x - a.x) > a.sx / 2 + .6 || Math.abs(p.z - a.z) > a.sz / 2 + .6) continue;
+    const top = a.y + a.sy / 2;
+    if (/^Lava/i.test(a.n)) { if (p.y < top - .1 && p.y > a.y - a.sy / 2 - 4) kena = true; }
+    else if (Math.abs(p.y - top) < .5 && cpObby !== a) {
+      cpObby = a; pesan("✅ Checkpoint " + a.n.slice(2));
+    }
+  }
+  if (cpObby && !(typeof izin !== "undefined" && izin.fly) && (kena || p.y < cpObby.y - 10)) {
+    const top = cpObby.y + cpObby.sy / 2;
+    p.set(cpObby.x, top + 1, cpObby.z);
+    tahanObby = { c: cpObby, top, set: p.y };
+  }
+};
+// ===== ANTI LAG: PART JAUH TIDAK DIGAMBAR =====
+const JARAK_LIHAT = 140; // kecilkan kalau masih lag
+let cekLag = 0, aktifLag = 0;
+
+const aturJauh = pos => sceneSk && sceneSk.traverse(o => {
+  if (!o.isMesh || !(o.parent === sceneSk || o.parent.children.length > 20)) return;
+  if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+  const r = o.geometry.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z);
+  o.layers.set(!pos || o.position.distanceTo(pos) - r < JARAK_LIHAT ? 0 : 1);
+});
+
+const gerakLag = gerak;
+gerak = (k, t, d) => {
+  gerakLag(k, t, d);
+  if (d.x !== undefined || !$("bengkel")) return;
+  aktifLag = Date.now();
+  if (t - cekLag > 400) { cekLag = t; aturJauh(k.g.position); }
+};
+setInterval(() => { if (aktifLag && Date.now() - aktifLag > 600) { aktifLag = 0; aturJauh(null); } }, 500);
