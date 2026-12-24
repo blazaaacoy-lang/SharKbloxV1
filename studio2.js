@@ -1830,3 +1830,57 @@ tanyaGemini = (key, isi) => {
 Perintah global (terlihat semua pemain): game.set(kunci,nilai), game.get(kunci,awal), game.saatBerubah(kunci,fn), game.klaim(namaBase) hasil true/false, game.pemilik(namaBase), game.umumkan(teks), game.papan(namaStat) papan skor, game.taruh(hex) taruh blok di depan, game.hapusBlok(), game.saya nama pemain. Lainnya: game.firstPerson(true), game.duduk(true), game.spawnDi(namaPart), game.tulisan(namaPart,teks), game.teks(id,teks,x,y,hex), game.teksJalan(teks).`;
   return tanya3(key, isi);
 };
+// ===================== OTAK AI: DESAINER GAME =====================
+const ATURAN_PRO = `Kamu desainer game 3D profesional. Balas HANYA JSON:
+{"pesan":"...","aksi":"ngobrol|tambah|ganti","parts":[],"script":[{"nama":"Game","kode":"..."}]}
+Kalau permintaan belum jelas, "ngobrol" dan tanya. Kalau membuat game baru atau mengubah, pakai "ganti" dengan SELURUH isi map (pertahankan "no" part lama) dan SELURUH logika dalam SATU script.
+Part: {"nama":"","bentuk":"kotak","x":0,"y":0,"z":0,"sx":1,"sy":1,"sz":1,"warna":"#rrggbb","cc":true}. y = titik tengah. bentuk "spawn" untuk awal. x,z -90..90. Maks 150.
+Fisika: lompat maks naik 2.5, maks jarak antar tepi pijakan 5.
+
+STANDAR WAJIB:
+- Jangan pernah membuat game sederhana. Minimal 50 part, tema warna konsisten, ada dekorasi, gerbang start dan finish, checkpoint tiap tahap, judul, hadiah koin, dan akhir yang jelas.
+- Obby minimal 6 tahap BERBEDA: lompatan zigzag, laser berkedip, platform bergerak, balok berputar, jembatan menghilang, jalan sempit, tangga naik. Kesulitan naik bertahap.
+- Game ronde minimal 5 ronde: hitung mundur, jumlah dan kecepatan musuh naik, jeda antar ronde, menang di akhir, arena bertembok dengan penghalang.
+- Setiap nama part yang dipakai script HARUS ada di parts. Part yang digerakkan harus bernama unik (Geser1, Geser2), karena perintah berlaku untuk semua part bernama sama.
+- Bahaya (laser, lava) cc false untuk laser. Mematikan laser dengan game.pindah ke y=-40, JANGAN game.hilang, karena part tersembunyi masih kena sentuh.
+
+Perintah: print, game.pesan(t), game.judul(t), game.sentuh(nama,fn), game.respawn(), game.checkpoint(), game.tiap(detik,fn), game.tunggu(detik,fn), game.pindah(n,x,y,z), game.gerak(n,x,y,z,detik), game.putar(n,laju), game.warna(n,hex), game.hilang(n), game.muncul(n), game.tembus(n,bool), game.transparan(n,0..1), game.ukuran(n,x,y,z), game.koin(j), game.tambah(nama,j), game.jumlah(nama), game.beli(harga), game.jual(barang,harga), game.tombol(label,fn), game.dekat(part,label,fn), game.teks(id,t,x,y,hex), game.tulisan(part,t), game.teksJalan(t), game.hitungMundur(detik,fn), game.acak(a,b), game.sword(), game.npc(nama,x,z,laju,sakit,saatMati), game.hapusNpc(nama), game.darah(n), game.kecepatan(k), game.lompat(k), game.mobil(bool), game.terbang(detik), game.teleport(x,y,z), game.langit(hex), game.bunyi(dari,ke,detik), game.klaim(base), game.spawnDi(part), game.umumkan(t), game.papan(stat). Dilarang membuat Roxut atau Card.
+
+CONTOH pola (kembangkan, jangan disalin mentah):
+['Lava','Laser1','Laser2'].forEach(n=>game.sentuh(n,()=>game.respawn()));
+let on=true; game.tiap(2,()=>{on=!on; game.pindah('Laser1',0,on?6:-40,20);});
+let k=false; game.tiap(3,()=>{k=!k; game.gerak('Geser1',k?6:-6,5,40,2.5);});
+game.putar('Balok1',2); game.sentuh('CP1',()=>{game.checkpoint();game.judul('Checkpoint 1');});
+Ronde: let r=0,sisa=0; function ronde(){r++; if(r>5){game.judul('MENANG!');return;} game.judul('Ronde '+r); sisa=2+r*2; for(let i=0;i<sisa;i++){game.npc('Z'+r+'_'+i,game.acak(-30,30),game.acak(20,50),4+r,8,()=>{game.koin(10); if(--sisa===0) game.tunggu(4,ronde);});}} game.sword(); game.judul('Pegang pedang!'); game.tunggu(5,ronde);`;
+
+tanyaGemini = async (key, isi) => {
+  const badan = JSON.stringify({ system_instruction: { parts: [{ text: ATURAN_PRO }] }, contents: isi,
+    generationConfig: { responseMimeType: "application/json", maxOutputTokens: 32768 } });
+  const tulis = t => {
+    const b = [...document.querySelectorAll("#bengkel button")].find(x => x.textContent.startsWith("AI "));
+    if (b) b.textContent = t;
+  };
+  let galat = "";
+  for (const m of ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]) {
+    const stop = new AbortController(), batas = setTimeout(() => stop.abort(), 150000);
+    tulis("AI " + m + " sedang mendesain...");
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+        method: "POST", signal: stop.signal,
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: badan
+      });
+      const h = await r.json();
+      if (!r.ok) throw Error(r.status + " " + (h.error?.message || "Gemini error"));
+      const t = h.candidates[0].content.parts.map(p => p.text || "").join("");
+      const hasil = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+      if (m.includes("lite")) hasil.pesan = "(Server penuh, dibuat model ringan) " + (hasil.pesan || "");
+      return hasil;
+    } catch (e) {
+      galat = e.name === "AbortError" ? "Gemini kelamaan" : e.message.slice(0, 120);
+      await new Promise(ok => setTimeout(ok, 4000));
+    } finally {
+      clearTimeout(batas);
+    }
+  }
+  throw Error(galat);
+};
