@@ -1991,3 +1991,129 @@ gerak = (k, t, d) => {
   if (t - cekLag > 400) { cekLag = t; aturJauh(k.g.position); }
 };
 setInterval(() => { if (aktifLag && Date.now() - aktifLag > 600) { aktifLag = 0; aturJauh(null); } }, 500);
+// ===================== 4000 PART, 25 MATERIAL, SUARA =====================
+const obbyDasar = buatObby100;
+buatObby100 = () => {
+  const semua = [];
+  for (let b = 0; b < 5; b++) {
+    for (const d of obbyDasar()) {
+      if (b && d.b === "spawn") continue;
+      const n = /^CP\d+$/.test(d.n) ? "CP" + (+d.n.slice(2) + b * 100) : d.n;
+      semua.push({ ...d, n, z: d.z + b * 360 });
+    }
+    if (b < 4) semua.push({ ...partBaru("kotak"), n: "Belok", x: 0, y: 30, z: b * 360 + 342, sx: 6, sy: 1, sz: 36, w: "#cfd8dc", cc: true });
+  }
+  const hasil = semua.filter(d => d.z <= 1720); // berhenti di stage 480
+  hasil.push({ ...partBaru("kotak"), n: "CP480", x: 0, y: 30, z: 1728, sx: 12, sy: 1, sz: 12, w: "#ffd700", cc: true });
+  return hasil;
+};
+
+// ===== 25 MATERIAL: [pola, warna, bening, menyala] =====
+const MATERIAL = {
+  Plastik: ["", "#a3a2a5"], Halus: ["", "#e0e0e0"], Neon: ["", "#00e5ff", 0, .8], Kaca: ["kilap", "#bfe9ff", .6], Es: ["kilap", "#a8e6ff", .25],
+  Batu: ["bintik", "#7d7f7d"], BatuBata: ["bata", "#b5523b"], Beton: ["bintik", "#9e9e9e"], Pasir: ["bintik", "#e5c98a"], Rumput: ["rumput", "#4caf50"],
+  Kayu: ["serat", "#a0672f"], Papan: ["papan", "#c28b4e"], Logam: ["garis", "#8d99a6"], Emas: ["kilap", "#ffc400", 0, .25], Berlian: ["ubin", "#6ff3ff", .15, .3],
+  Marmer: ["urat", "#eeeeee"], Granit: ["bintik", "#8a6f6a"], Kerikil: ["kerikil", "#8f8a80"], Salju: ["bintik", "#f7fbff", 0, .15], Kain: ["kain", "#8e44ad"],
+  Lava: ["urat", "#ff5a00", 0, .7], Karat: ["kerikil", "#9a5433"], Foil: ["ubin", "#cfd8dc", 0, .2], Tanah: ["kerikil", "#6d4c2f"], Air: ["urat", "#1e88e5", .45]
+};
+const teksturCache = {};
+function tekstur(pola) {
+  if (!pola) return null;
+  if (teksturCache[pola]) return teksturCache[pola];
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const x = c.getContext("2d"), acak = n => Math.random() * n;
+  const kotak = (a, b, w, h, abu) => { x.fillStyle = `rgb(${abu},${abu},${abu})`; x.fillRect(a, b, w, h); };
+  kotak(0, 0, 64, 64, 240);
+  if (pola === "bintik") for (let i = 0; i < 500; i++) kotak(acak(64), acak(64), 2, 2, 150 + acak(105));
+  if (pola === "kerikil") for (let i = 0; i < 70; i++) kotak(acak(64), acak(64), 4 + acak(6), 4 + acak(6), 120 + acak(135));
+  if (pola === "rumput") for (let i = 0; i < 300; i++) kotak(acak(64), acak(64), 2, 5, 140 + acak(115));
+  if (pola === "bata") for (let r = 0; r < 4; r++) { kotak(0, r * 16, 64, 2, 130); for (let k = 0; k < 3; k++) kotak(k * 32 - (r % 2) * 16, r * 16, 2, 16, 130); }
+  if (pola === "serat") for (let i = 0; i < 40; i++) kotak(0, acak(64), 64, 1 + acak(2), 160 + acak(70));
+  if (pola === "papan") for (let k = 0; k < 4; k++) { kotak(0, k * 16, 64, 2, 110); for (let i = 0; i < 4; i++) kotak(acak(40), k * 16 + 3 + acak(10), 24, 1, 185); }
+  if (pola === "garis") for (let i = 0; i < 64; i += 4) kotak(0, i, 64, 2, 195);
+  if (pola === "kain") for (let i = 0; i < 64; i += 4) { kotak(i, 0, 2, 64, 200); kotak(0, i, 64, 1, 170); }
+  if (pola === "ubin") for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) kotak(i * 16 + 1, j * 16 + 1, 14, 14, (i + j) % 2 ? 255 : 190);
+  if (pola === "kilap") { x.strokeStyle = "#fff"; x.lineWidth = 6; x.beginPath(); x.moveTo(8, 56); x.lineTo(56, 8); x.stroke(); kotak(8, 8, 10, 4, 200); }
+  if (pola === "urat") { x.strokeStyle = "#999"; for (let i = 0; i < 6; i++) { x.beginPath(); x.moveTo(0, acak(64)); x.bezierCurveTo(20, acak(64), 40, acak(64), 64, acak(64)); x.stroke(); } }
+  return teksturCache[pola] = new THREE.CanvasTexture(c);
+}
+function pasangMaterial(o) {
+  const isi = MATERIAL[o.userData.mat];
+  if (!isi) return;
+  const [pola, , bening = 0, nyala = 0] = isi, m = o.material;
+  if (o.userData.matAktif !== o.userData.mat) {
+    o.userData.matAktif = o.userData.mat;
+    m.map = tekstur(pola); m.transparent = bening > 0; m.opacity = 1 - bening; m.needsUpdate = true;
+  }
+  if (nyala && m.emissive.getHexString() !== "333333") m.emissive.copy(m.color).multiplyScalar(nyala);
+}
+setInterval(() => { if ($("bengkel") && sceneSk) sceneSk.traverse(o => { if (o.isMesh && o.userData.mat) pasangMaterial(o); }); }, 500);
+
+const mainMat = mainkan;
+mainkan = async (id, p) => {
+  await mainMat(id, p);
+  if (!$("bengkel") || document.querySelector("#bengkel .atas")) return;
+  const parts = p.parts || [], awal = p.setelan && p.setelan.void ? 0 : 1;
+  sceneSk.children.filter(c => c.isMesh).slice(awal, awal + parts.length).forEach((o, i) => { if (parts[i].mat) o.userData.mat = parts[i].mat; });
+};
+
+const studioMat = bukaStudio;
+bukaStudio = async id => {
+  await studioMat(id);
+  const atas = document.querySelector("#bengkel .atas");
+  if (atas) atas.append(el("button", "🧱 Material", "", () => {
+    const pilih = [];
+    sceneSk.traverse(o => { if (o.isMesh && o.userData.n && o.material.emissive.getHexString() === "333333") pilih.push(o); });
+    if (!pilih.length) return pesan("Pilih part dulu");
+    const w = kotakPanel();
+    w.style.gridTemplateColumns = "1fr 1fr 1fr";
+    w.append(...Object.keys(MATERIAL).map(n => el("button", n, "", () => {
+      for (const o of pilih) { o.userData.mat = n; o.userData.matAktif = ""; o.userData.w = MATERIAL[n][1]; o.material.color.set(o.userData.w); pasangMaterial(o); }
+      w.remove(); pesan("Material: " + n + ". Tekan 💾 untuk simpan");
+    })), el("button", "Tutup", "utama", () => w.remove()));
+  }));
+};
+
+// ===== SUARA: [nada awal, nada akhir, lama, jenis] =====
+const SUARA = {
+  checkpoint: [[523, 523, .12], [659, 659, .12], [784, 1047, .3]], koin: [[988, 988, .07, "square"], [1319, 1319, .2, "square"]],
+  menang: [[523, 523, .15], [659, 659, .15], [784, 784, .15], [1047, 1047, .5]], kalah: [[392, 330, .25], [294, 147, .5]],
+  ledakan: [[180, 30, .6, "sawtooth"]], laser: [[1800, 200, .2, "sawtooth"]], pintu: [[150, 90, .5, "square"]], lompat: [[220, 950, .25, "triangle"]],
+  klik: [[700, 500, .06, "square"]], splash: [[900, 80, .35, "triangle"]], alarm: [[800, 600, .2, "square"], [800, 600, .2, "square"]],
+  powerup: [[300, 600, .15], [500, 1000, .15], [700, 1400, .2]], sakit: [[300, 90, .18, "sawtooth"]], teleport: [[200, 1600, .4]]
+};
+function mainkanSuara(n) {
+  let jeda = 0;
+  for (const [a, b, lama, jenis = "sine"] of SUARA[n] || []) {
+    setTimeout(() => { if (typeof bunyi === "function") bunyi(a, b, lama, jenis, .15); }, jeda);
+    jeda += lama * 800;
+  }
+}
+const pesanSuara = pesan;
+pesan = t => { if (String(t).startsWith("✅ Checkpoint")) mainkanSuara("checkpoint"); pesanSuara(t); };
+
+const mulaiSuara = mulaiSkrip;
+mulaiSkrip = (kode, parts, mesh, log) => mulaiSuara(kode.length ? [{ n: "suara", k: `game.suara = n => kirim({ t: "suara", n });` }, ...kode] : kode, parts, mesh, log);
+addEventListener("message", e => {
+  if (sk && e.source === sk.bingkai.contentWindow && e.data && e.data.t === "suara") mainkanSuara(String(e.data.n));
+});
+
+// ===== AI: MATERIAL DAN SUARA =====
+const tanyaMat = tanyaGemini;
+tanyaGemini = (key, isi) => {
+  isi[isi.length - 1].parts[0].text += `
+Setiap part boleh punya "material", pilih yang cocok: ${Object.keys(MATERIAL).join(", ")}.
+game.suara(nama) memainkan suara: ${Object.keys(SUARA).join(", ")}. Selalu pasang suara yang cocok pada kejadian penting (checkpoint, koin, lava, menang, pintu).`;
+  return tanyaMat(key, isi);
+};
+const hasilMat = pakaiHasil;
+pakaiHasil = async (id, hasil) => {
+  await hasilMat(id, hasil);
+  const daftar = new Map((hasil.parts || []).filter(a => MATERIAL[a.material]).map(a => [String(a.nama).slice(0, 30), a.material]));
+  if (!daftar.size) return;
+  await ubahMap(id, async () => {
+    const proyek = (await akun("proyek/" + id).get()).val();
+    proyek.parts.forEach(d => { if (daftar.has(d.n)) d.mat = daftar.get(d.n); });
+    await akun("proyek/" + id).set(proyek);
+  });
+};
